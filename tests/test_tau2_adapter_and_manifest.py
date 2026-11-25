@@ -163,7 +163,7 @@ def test_write_run_artifacts_manifest_and_trace_schema(tmp_path: Path) -> None:
         seed=42,
         num_trials=1,
         agent_llm="openrouter/qwen/qwen3.7-flash",
-        user_llm="openrouter/google/gemini-2.5-flash",
+        user_llm="openrouter/openai/gpt-5-nano",
         max_turns=20,
         max_run_cost_usd=2.0,
         project_cost_ceiling_usd=20.0,

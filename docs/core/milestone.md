@@ -48,7 +48,7 @@
 
 ### `M0-4`: Live 5-Task OpenRouter Smoke Test & Report
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
 - **Outcome:** Verify OpenRouter model slugs, execute 1-trial smoke run across the 5 `smoke` tasks using `bm25`, archive a sanitized sample manifest, and publish `docs/m0_smoke_report.md`.
 - **Scope / Non-Goals:** Verification on `smoke` split only; never run `held_out`.

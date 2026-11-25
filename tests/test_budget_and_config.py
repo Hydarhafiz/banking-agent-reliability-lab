@@ -22,7 +22,7 @@ def test_committed_m0_smoke_config_loads_and_validates() -> None:
     assert cfg.split == "smoke"
     assert cfg.num_trials == 1
     assert cfg.agent_llm == "openrouter/qwen/qwen3.7-flash"
-    assert cfg.user_llm == "openrouter/google/gemini-2.5-flash"
+    assert cfg.user_llm == "openrouter/openai/gpt-5-nano"
     assert cfg.budget.max_run_cost_usd == Decimal("2.00")
     assert cfg.budget.project_cost_ceiling_usd == Decimal("20.00")
 
@@ -83,9 +83,9 @@ def test_openrouter_model_check_parses_pricing_and_candidates() -> None:
                 "pricing": {"prompt": "0.00000003", "completion": "0.00000013"},
             },
             {
-                "id": "google/gemini-2.5-flash",
+                "id": "openai/gpt-5-nano",
                 "supported_parameters": ["tools"],
-                "pricing": {"prompt": "0.0000003", "completion": "0.0000025"},
+                "pricing": {"prompt": "0.00000005", "completion": "0.0000004"},
             },
             {
                 "id": "qwen/qwen3.7-plus",
@@ -99,7 +99,7 @@ def test_openrouter_model_check_parses_pricing_and_candidates() -> None:
         infos = check_openrouter_models(
             [
                 "openrouter/qwen/qwen3.7-flash",
-                "openrouter/google/gemini-2.5-flash",
+                "openrouter/openai/gpt-5-nano",
                 "openrouter/qwen/missing-model",
             ],
             client=client,
