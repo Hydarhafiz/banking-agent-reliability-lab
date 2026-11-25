@@ -38,7 +38,7 @@
 
 ### `M0-3`: Baseline Agent Core, `tau2` Adapter, Budget Guard & Manifest Writer
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
 - **Outcome:** Pure `src/agent_core/` (`BaselineBankingAgent`, `LiteLLMClient`, typed contracts) decoupled from `tau2`/`eval_harness`, plus `src/eval_harness/` (`config.py`, `budget.py`, `openrouter.py`, `tau2_adapter.py`, `manifest.py`, `runner.py`) and full offline `pytest` suite.
 - **Scope / Non-Goals:** Minimal baseline only (`bm25` retrieval, bounded turns, `$2.00` run / `$20.00` project budget guard, no `openrouter/auto`); no custom guardrails or prompt tuning.

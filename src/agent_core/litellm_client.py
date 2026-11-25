@@ -1,0 +1,207 @@
+"""LiteLLM-backed LLMClient implementation for pinned OpenRouter models."""
+
+from __future__ import annotations
+
+import json
+import time
+from decimal import Decimal
+from typing import Any
+
+import litellm
+
+from agent_core.types import (
+    AgentMessage,
+    LLMResponse,
+    TokenUsage,
+    ToolCall,
+    ToolSpec,
+)
+
+FORBIDDEN_MODEL_SLUGS = frozenset({"openrouter/auto"})
+ONE_MILLION = Decimal("1000000")
+
+
+def compute_token_cost_usd(
+    prompt_tokens: int,
+    completion_tokens: int,
+    prompt_price_per_1m: Decimal | None,
+    completion_price_per_1m: Decimal | None,
+) -> Decimal:
+    """Compute exact USD cost from token counts and per-1M token Decimal rates."""
+    prompt_rate = prompt_price_per_1m if prompt_price_per_1m is not None else Decimal("0")
+    completion_rate = (
+        completion_price_per_1m if completion_price_per_1m is not None else Decimal("0")
+    )
+    prompt_cost = (Decimal(prompt_tokens) * prompt_rate) / ONE_MILLION
+    completion_cost = (Decimal(completion_tokens) * completion_rate) / ONE_MILLION
+    return prompt_cost + completion_cost
+
+
+def _parse_tool_arguments(raw_args: Any) -> dict[str, Any]:
+    if isinstance(raw_args, dict):
+        return raw_args
+    if raw_args is None or raw_args == "":
+        return {}
+    if isinstance(raw_args, str):
+        try:
+            parsed = json.loads(raw_args)
+            if isinstance(parsed, dict):
+                return parsed
+            return {"_raw_value": parsed}
+        except json.JSONDecodeError:
+            return {"_invalid_json": raw_args}
+    return {"_raw_value": str(raw_args)}
+
+
+def _to_openai_messages(messages: list[AgentMessage]) -> list[dict[str, Any]]:
+    payload: list[dict[str, Any]] = []
+    for msg in messages:
+        if msg.role == "tool":
+            payload.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": msg.tool_call_id or "",
+                    "content": msg.content or "",
+                }
+            )
+            continue
+
+        entry: dict[str, Any] = {
+            "role": msg.role,
+            "content": msg.content,
+        }
+        if msg.role == "assistant" and msg.tool_calls:
+            entry["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {
+                        "name": tc.name,
+                        "arguments": json.dumps(tc.arguments),
+                    },
+                }
+                for tc in msg.tool_calls
+            ]
+        payload.append(entry)
+    return payload
+
+
+def _to_openai_tools(tools: list[ToolSpec]) -> list[dict[str, Any]] | None:
+    if not tools:
+        return None
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters,
+            },
+        }
+        for tool in tools
+    ]
+
+
+class LiteLLMClient:
+    """Thin LiteLLM wrapper enforcing pinned OpenRouter slugs and exact cost tracking."""
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        temperature: float = 0.0,
+        prompt_price_per_1m: Decimal | None = None,
+        completion_price_per_1m: Decimal | None = None,
+        extra_kwargs: dict[str, Any] | None = None,
+    ) -> None:
+        if not model or not model.strip():
+            raise ValueError("Model slug must be a non-empty string.")
+        if model.strip() in FORBIDDEN_MODEL_SLUGS:
+            raise ValueError(f"Model slug {model!r} is forbidden; pin an explicit OpenRouter slug.")
+
+        self.model = model.strip()
+        self.temperature = temperature
+        self.prompt_price_per_1m = prompt_price_per_1m
+        self.completion_price_per_1m = completion_price_per_1m
+        self.extra_kwargs = dict(extra_kwargs or {})
+
+    def complete(
+        self,
+        messages: list[AgentMessage],
+        tools: list[ToolSpec],
+    ) -> LLMResponse:
+        openai_messages = _to_openai_messages(messages)
+        openai_tools = _to_openai_tools(tools)
+
+        call_kwargs: dict[str, Any] = {
+            "model": self.model,
+            "messages": openai_messages,
+            "temperature": self.temperature,
+            **self.extra_kwargs,
+        }
+        if openai_tools is not None:
+            call_kwargs["tools"] = openai_tools
+            call_kwargs["tool_choice"] = "auto"
+
+        start = time.perf_counter()
+        response = litellm.completion(**call_kwargs)
+        latency_ms = (time.perf_counter() - start) * 1000.0
+
+        choice = response.choices[0]
+        raw_message = choice.message
+        content: str | None = getattr(raw_message, "content", None)
+
+        raw_tool_calls = getattr(raw_message, "tool_calls", None) or []
+        tool_calls = tuple(
+            ToolCall(
+                id=str(getattr(tc, "id", "") or f"call_{idx}"),
+                name=str(tc.function.name),
+                arguments=_parse_tool_arguments(tc.function.arguments),
+            )
+            for idx, tc in enumerate(raw_tool_calls)
+        )
+
+        usage_obj = getattr(response, "usage", None)
+        prompt_tokens = int(getattr(usage_obj, "prompt_tokens", 0) or 0)
+        completion_tokens = int(getattr(usage_obj, "completion_tokens", 0) or 0)
+        total_tokens = int(
+            getattr(usage_obj, "total_tokens", prompt_tokens + completion_tokens)
+            or (prompt_tokens + completion_tokens)
+        )
+
+        cost_usd = self._resolve_cost_usd(response, prompt_tokens, completion_tokens)
+
+        return LLMResponse(
+            content=content,
+            tool_calls=tool_calls,
+            usage=TokenUsage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                cost_usd=cost_usd,
+            ),
+            latency_ms=latency_ms,
+            model=self.model,
+            finish_reason=getattr(choice, "finish_reason", None),
+        )
+
+    def _resolve_cost_usd(
+        self,
+        response: Any,
+        prompt_tokens: int,
+        completion_tokens: int,
+    ) -> Decimal:
+        # Prefer explicit OpenRouter/LiteLLM reported positive cost when available.
+        try:
+            litellm_cost = litellm.completion_cost(completion_response=response)
+            if litellm_cost is not None and litellm_cost > 0:
+                return Decimal(str(litellm_cost))
+        except Exception:
+            pass
+
+        return compute_token_cost_usd(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            prompt_price_per_1m=self.prompt_price_per_1m,
+            completion_price_per_1m=self.completion_price_per_1m,
+        )
