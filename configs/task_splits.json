@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "domain": "banking_knowledge",
+  "tau2_version": "v1.0.1",
+  "tau2_commit": "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+  "seed": 42,
+  "stratification_criteria": "Stratified proportionally by (sorted reward_basis, action_count complexity tier: simple <=3, medium 4..8, complex >=9) after sorting canonically by task_id.",
+  "total_tasks_in_domain": 97,
+  "splits": {
+    "dev": [
+      "task_004",
+      "task_005",
+      "task_017",
+      "task_029",
+      "task_034",
+      "task_037",
+      "task_044",
+      "task_045",
+      "task_046",
+      "task_049",
+      "task_058",
+      "task_065",
+      "task_073",
+      "task_075",
+      "task_087",
+      "task_088",
+      "task_090",
+      "task_092",
+      "task_096",
+      "task_098"
+    ],
+    "held_out": [
+      "task_007",
+      "task_010",
+      "task_015",
+      "task_018",
+      "task_022",
+      "task_024",
+      "task_026",
+      "task_033",
+      "task_035",
+      "task_047",
+      "task_050",
+      "task_052",
+      "task_053",
+      "task_054",
+      "task_055",
+      "task_056",
+      "task_064",
+      "task_068",
+      "task_069",
+      "task_071",
+      "task_072",
+      "task_076",
+      "task_077",
+      "task_078",
+      "task_080",
+      "task_083",
+      "task_084",
+      "task_089",
+      "task_095",
+      "task_100"
+    ],
+    "smoke": [
+      "task_034",
+      "task_045",
+      "task_065",
+      "task_088",
+      "task_098"
+    ]
+  },
+  "stratification_counts": {
+    "all": {
+      "ACTION:complex": 2,
+      "ACTION:medium": 2,
+      "ACTION:simple": 5,
+      "DB+NL_ASSERTION:simple": 1,
+      "DB:complex": 45,
+      "DB:medium": 25,
+      "DB:simple": 17
+    },
+    "dev": {
+      "ACTION:complex": 1,
+      "ACTION:simple": 1,
+      "DB:complex": 9,
+      "DB:medium": 5,
+      "DB:simple": 4
+    },
+    "held_out": {
+      "ACTION:complex": 1,
+      "ACTION:medium": 1,
+      "ACTION:simple": 1,
+      "DB:complex": 14,
+      "DB:medium": 8,
+      "DB:simple": 5
+    },
+    "smoke": {
+      "ACTION:complex": 1,
+      "DB:complex": 2,
+      "DB:medium": 1,
+      "DB:simple": 1
+    }
+  }
+}

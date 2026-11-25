@@ -28,7 +28,7 @@
 
 ### `M0-2`: Pinned Environment, Benchmark Audit & Deterministic Task Splits
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
 - **Outcome:** Python 3.12 + `uv` environment pinned to `tau2-bench` `v1.0.1` (`knowledge` extra), `banking_knowledge` audit in `docs/m0_benchmark_audit.md`, deterministic `configs/task_splits.json` (`dev=20`, `held_out=30`, `smoke=5` from `dev`), and `configs/m0_smoke.json`.
 - **Scope / Non-Goals:** Pinned environment, data setup helper, audit doc, split builder/firewall, and offline split tests; no agent implementation or live LLM calls.

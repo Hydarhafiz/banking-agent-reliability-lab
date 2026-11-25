@@ -1,0 +1,27 @@
+{
+  "domain": "banking_knowledge",
+  "retrieval_config": "bm25",
+  "split": "smoke",
+  "splits_file": "configs/task_splits.json",
+  "num_trials": 1,
+  "seed": 42,
+  "agent_llm": "openrouter/qwen/qwen3.7-flash",
+  "user_llm": "openrouter/google/gemini-2.5-flash",
+  "max_turns": 20,
+  "max_errors": 10,
+  "temperature": 0.0,
+  "budget": {
+    "max_run_cost_usd": "2.00",
+    "project_cost_ceiling_usd": "20.00"
+  },
+  "fallback_pricing_per_1m_tokens": {
+    "openrouter/qwen/qwen3.7-flash": {
+      "prompt_usd": "0.05",
+      "completion_usd": "0.20"
+    },
+    "openrouter/google/gemini-2.5-flash": {
+      "prompt_usd": "0.30",
+      "completion_usd": "2.50"
+    }
+  }
+}
