@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-0`
 
 **Title:** Benchmark Feasibility, Project Skeleton & Smoke Test  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -58,7 +58,7 @@
 
 ### `M0-5`: Milestone 0 Closure & Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
 - **Outcome:** Reconcile canonical documentation against verified repository state, update `roadmap.md` with M0 summary, ensure clean worktree and `.sdd/` cleanup, and report M0 Exit Gate metrics.
 - **Entry Gate:** `M0-4` committed.
