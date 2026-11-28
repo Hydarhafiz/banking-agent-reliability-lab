@@ -1,4 +1,4 @@
-"""CLI runner executing bounded, budget-guarded tau2-bench evaluations."""
+"""CLI runner executing bounded, resumable, budget-guarded tau2-bench evaluations."""
 
 from __future__ import annotations
 
@@ -9,23 +9,54 @@ import json
 import os
 import subprocess
 import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import litellm
+
 from agent_core.baseline_agent import BaselineBankingAgent
 from agent_core.litellm_client import LiteLLMClient, compute_token_cost_usd
 from eval_harness.budget import BudgetExceededError, BudgetGuard
-from eval_harness.config import ModelPricing, RunConfig, bootstrap_runtime_env, load_run_config
+from eval_harness.config import (
+    ModelPricing,
+    RunConfig,
+    bootstrap_runtime_env,
+    build_user_llm_args,
+    load_run_config,
+)
 from eval_harness.manifest import (
     RunManifest,
     TaskTraceRecord,
     ToolCallRecord,
     build_decimal_cost_float,
-    write_run_artifacts,
+    load_completed_task_traces,
+    trace_payload_to_record,
+    write_manifest,
+    write_task_trace,
 )
 from eval_harness.openrouter import ModelInfo, check_openrouter_models
-from eval_harness.splits import load_task_splits, select_task_ids
+from eval_harness.splits import (
+    PROTECTED_SPLIT,
+    HeldOutFirewallError,
+    TaskSplitManifest,
+    load_task_splits,
+    select_task_ids,
+)
+
+
+@dataclass(frozen=True)
+class TaskExecutionResult:
+    """Normalized per-task outcome returned by a task executor."""
+
+    record: TaskTraceRecord
+    trace_payload: dict[str, Any]
+    aborted_for_budget: bool = False
+
+
+TaskExecutor = Callable[[str, BudgetGuard], TaskExecutionResult]
 
 
 def _resolve_repo_root() -> Path:
@@ -121,14 +152,121 @@ def _serialize_message(msg: Any) -> dict[str, Any]:
     return {"repr": str(msg)}
 
 
-def _run_smoke_batch(
+def select_execution_task_ids(
+    split_task_ids: Sequence[str],
+    requested_task_ids: Sequence[str] | None = None,
+    *,
+    split_manifest: TaskSplitManifest | None = None,
+) -> list[str]:
+    """Filter executable split task IDs while enforcing the held-out firewall."""
+    if not requested_task_ids:
+        return list(split_task_ids)
+
+    protected_ids = set()
+    if split_manifest is not None:
+        protected_ids = set(split_manifest.splits.get(PROTECTED_SPLIT, ()))
+
+    allowed_ids = set(split_task_ids)
+    selected: list[str] = []
+    seen: set[str] = set()
+    for raw_id in requested_task_ids:
+        task_id = raw_id.strip()
+        if not task_id:
+            continue
+        if task_id in protected_ids:
+            raise HeldOutFirewallError(
+                f"Task {task_id!r} belongs to '{PROTECTED_SPLIT}' and is blocked by the firewall."
+            )
+        if task_id not in allowed_ids:
+            raise ValueError(f"Requested task_id {task_id!r} is not in the selected split.")
+        if task_id not in seen:
+            selected.append(task_id)
+            seen.add(task_id)
+
+    if not selected:
+        raise ValueError("--task-ids did not contain any valid task IDs.")
+    return selected
+
+
+def _seed_budget_guard_from_records(
+    budget_guard: BudgetGuard,
+    completed_records: dict[str, TaskTraceRecord],
+    completed_traces: dict[str, dict[str, Any]],
+) -> None:
+    """Replay prior completed task usage into BudgetGuard when resuming a run."""
+    for task_id, record in completed_records.items():
+        trace = completed_traces.get(task_id) or {}
+        cost_breakdown = trace.get("cost_breakdown") or {}
+        if "agent_usd" in cost_breakdown or "user_usd" in cost_breakdown:
+            agent_cost = Decimal(str(cost_breakdown.get("agent_usd", "0")))
+            user_cost = Decimal(str(cost_breakdown.get("user_usd", "0")))
+        else:
+            agent_cost = Decimal(str(record.estimated_cost_usd))
+            user_cost = Decimal("0")
+
+        budget_guard.agent_prompt_tokens += record.agent_prompt_tokens
+        budget_guard.agent_completion_tokens += record.agent_completion_tokens
+        budget_guard.agent_cost_usd += agent_cost
+        budget_guard.user_prompt_tokens += record.user_prompt_tokens
+        budget_guard.user_completion_tokens += record.user_completion_tokens
+        budget_guard.user_cost_usd += user_cost
+
+    if budget_guard.total_cost_usd >= budget_guard.effective_ceiling_usd:
+        budget_guard.budget_exceeded = True
+
+
+def _build_manifest(
     *,
     repo_root: Path,
     run_config: RunConfig,
+    resolved_user_llm_args: dict[str, Any],
+    run_id: str,
+    created_at_utc: str,
+    task_ids: list[str],
+    records_by_id: dict[str, TaskTraceRecord],
+    budget_guard: BudgetGuard,
+) -> RunManifest:
+    ordered_results = [records_by_id[tid] for tid in task_ids if tid in records_by_id]
+    total_tokens = sum(r.total_tokens for r in ordered_results)
+    return RunManifest(
+        schema_version="1.0",
+        run_id=run_id,
+        created_at_utc=created_at_utc,
+        git_commit=_get_git_commit(repo_root),
+        tau2_version=_get_tau2_version(),
+        tau2_commit=_get_tau2_commit(repo_root),
+        domain=run_config.domain,
+        retrieval_config=run_config.retrieval_config,
+        split=run_config.split,
+        seed=run_config.seed,
+        num_trials=run_config.num_trials,
+        agent_llm=run_config.agent_llm,
+        user_llm=run_config.user_llm,
+        max_turns=run_config.max_turns,
+        max_run_cost_usd=build_decimal_cost_float(run_config.budget.max_run_cost_usd),
+        project_cost_ceiling_usd=build_decimal_cost_float(
+            run_config.budget.project_cost_ceiling_usd
+        ),
+        task_ids=task_ids,
+        tasks_completed=len(ordered_results),
+        tasks_passed=sum(1 for r in ordered_results if r.passed),
+        total_tokens=total_tokens,
+        total_estimated_cost_usd=build_decimal_cost_float(budget_guard.total_cost_usd),
+        budget_exceeded=budget_guard.budget_exceeded,
+        results=ordered_results,
+        role=run_config.role,
+        user_llm_args=dict(resolved_user_llm_args),
+        tasks_scheduled=len(task_ids),
+    )
+
+
+def _build_tau2_task_executor(
+    *,
+    run_config: RunConfig,
     task_ids: list[str],
     model_infos: dict[str, ModelInfo],
-    output_dir: Path,
-) -> tuple[Path, RunManifest]:
+    resolved_user_llm_args: dict[str, Any],
+) -> TaskExecutor:
     # Import tau2 only after bootstrap_runtime_env() has set TAU2_DATA_DIR.
     from tau2.domains.banking_knowledge.environment import get_environment, get_tasks
     from tau2.evaluator.evaluator import EvaluationType
@@ -137,7 +275,7 @@ def _run_smoke_batch(
     from tau2.runner.simulation import run_simulation
     from tau2.user.user_simulator import UserSimulator
 
-    from eval_harness.tau2_adapter import Tau2BaselineAgentAdapter
+    from eval_harness.tau2_adapter import Tau2BaselineAgentAdapter, tau2_tool_to_spec
 
     all_tasks = {task.id: task for task in get_tasks()}
     missing_ids = [tid for tid in task_ids if tid not in all_tasks]
@@ -155,25 +293,19 @@ def _run_smoke_batch(
         run_config.fallback_pricing_per_1m_tokens,
     )
 
-    budget_guard = BudgetGuard(
-        max_run_cost_usd=run_config.budget.max_run_cost_usd,
-        project_cost_ceiling_usd=run_config.budget.project_cost_ceiling_usd,
-    )
-
-    results: list[TaskTraceRecord] = []
-    task_traces: dict[str, dict[str, Any]] = {}
-
-    for task_id in task_ids:
+    def _execute_task(task_id: str, budget_guard: BudgetGuard) -> TaskExecutionResult:
         task = all_tasks[task_id]
         allowlist = _derive_read_log_allowlist(task)
+        # Never pass task (which carries required_documents) into bm25 environment creation.
+        env_task = task if run_config.retrieval_config == "golden_retrieval" else None
         env_kwargs: dict[str, Any] = {
             "retrieval_variant": run_config.retrieval_config,
-            "task": task,
+            "task": env_task,
             "read_log_allowlist": allowlist,
         }
         env = get_environment(
             retrieval_variant=run_config.retrieval_config,
-            task=task,
+            task=env_task,
             read_log_allowlist=allowlist,
         )
         tools = env.get_tools()
@@ -189,8 +321,6 @@ def _run_smoke_batch(
             prompt_price_per_1m=agent_prompt_rate,
             completion_price_per_1m=agent_completion_rate,
         )
-        from eval_harness.tau2_adapter import tau2_tool_to_spec
-
         baseline_agent = BaselineBankingAgent(
             llm_client=llm_client,
             tools=[tau2_tool_to_spec(t) for t in tools],
@@ -207,7 +337,7 @@ def _run_smoke_batch(
             llm=run_config.user_llm,
             instructions=str(task.user_scenario),
             tools=user_tools,
-            llm_args={"temperature": run_config.temperature},
+            llm_args=dict(resolved_user_llm_args),
         )
         orchestrator = Orchestrator(
             domain=run_config.domain,
@@ -303,28 +433,25 @@ def _run_smoke_batch(
             + user_completion_tokens
         )
 
-        results.append(
-            TaskTraceRecord(
-                task_id=task_id,
-                passed=passed,
-                reward=reward,
-                reward_breakdown=reward_breakdown,
-                termination_reason=termination_reason,
-                agent_turns=agent_turns,
-                stopped_reason=stopped_reason,
-                tool_calls=tool_call_records,
-                latency_ms=round(latency_ms, 2),
-                agent_prompt_tokens=agent_prompt_tokens,
-                agent_completion_tokens=agent_completion_tokens,
-                user_prompt_tokens=user_prompt_tokens,
-                user_completion_tokens=user_completion_tokens,
-                total_tokens=total_task_tokens,
-                estimated_cost_usd=build_decimal_cost_float(task_cost_usd),
-                error=error_msg,
-            )
+        record = TaskTraceRecord(
+            task_id=task_id,
+            passed=passed,
+            reward=reward,
+            reward_breakdown=reward_breakdown,
+            termination_reason=termination_reason,
+            agent_turns=agent_turns,
+            stopped_reason=stopped_reason,
+            tool_calls=tool_call_records,
+            latency_ms=round(latency_ms, 2),
+            agent_prompt_tokens=agent_prompt_tokens,
+            agent_completion_tokens=agent_completion_tokens,
+            user_prompt_tokens=user_prompt_tokens,
+            user_completion_tokens=user_completion_tokens,
+            total_tokens=total_task_tokens,
+            estimated_cost_usd=build_decimal_cost_float(task_cost_usd),
+            error=error_msg,
         )
-
-        task_traces[task_id] = {
+        trace_payload: dict[str, Any] = {
             "task_id": task_id,
             "passed": passed,
             "reward": reward,
@@ -341,6 +468,10 @@ def _run_smoke_batch(
                 "user_completion": user_completion_tokens,
                 "total": total_task_tokens,
             },
+            "cost_breakdown": {
+                "agent_usd": str(agent_cost_usd),
+                "user_usd": str(user_cost_usd),
+            },
             "estimated_cost_usd": build_decimal_cost_float(task_cost_usd),
             "error": error_msg,
             "messages": (
@@ -352,50 +483,127 @@ def _run_smoke_batch(
                 else None
             ),
         }
-
-        print(
-            f"[{task_id}] passed={passed} reward={reward:.2f} "
-            f"turns={agent_turns} tools={len(tool_call_records)} "
-            f"tokens={total_task_tokens} cost=${task_cost_usd:.6f}"
-            + (f" error={error_msg}" if error_msg else "")
+        return TaskExecutionResult(
+            record=record,
+            trace_payload=trace_payload,
+            aborted_for_budget=aborted_for_budget,
         )
 
-        if aborted_for_budget:
+    return _execute_task
+
+
+def _run_eval_batch(
+    *,
+    repo_root: Path,
+    run_config: RunConfig,
+    task_ids: list[str],
+    model_infos: dict[str, ModelInfo],
+    output_dir: Path,
+    run_id: str | None = None,
+    resume_dir: Path | None = None,
+    user_llm_args_override: dict[str, Any] | None = None,
+    task_executor: TaskExecutor | None = None,
+) -> tuple[Path, RunManifest]:
+    litellm.drop_params = True
+    resolved_user_llm_args = build_user_llm_args(run_config, user_llm_args_override)
+
+    now_utc = dt.datetime.now(dt.UTC)
+    created_at_utc = now_utc.isoformat()
+    if resume_dir is not None:
+        run_dir = resume_dir
+        resolved_run_id = resume_dir.name
+        existing_manifest_path = run_dir / "manifest.json"
+        if existing_manifest_path.is_file():
+            try:
+                existing_manifest = json.loads(existing_manifest_path.read_text(encoding="utf-8"))
+                created_at_utc = str(existing_manifest.get("created_at_utc") or created_at_utc)
+            except (OSError, json.JSONDecodeError):
+                pass
+    else:
+        default_run_id = (
+            f"{now_utc.strftime('%Y%m%dT%H%M%SZ')}_{run_config.split}_{run_config.retrieval_config}"
+        )
+        resolved_run_id = run_id or default_run_id
+        run_dir = output_dir / resolved_run_id
+
+    budget_guard = BudgetGuard(
+        max_run_cost_usd=run_config.budget.max_run_cost_usd,
+        project_cost_ceiling_usd=run_config.budget.project_cost_ceiling_usd,
+    )
+
+    records_by_id: dict[str, TaskTraceRecord] = {}
+    if resume_dir is not None:
+        completed_records, completed_traces = load_completed_task_traces(run_dir)
+        records_by_id.update(completed_records)
+        _seed_budget_guard_from_records(budget_guard, completed_records, completed_traces)
+
+    executor = task_executor or _build_tau2_task_executor(
+        run_config=run_config,
+        task_ids=task_ids,
+        model_infos=model_infos,
+        resolved_user_llm_args=resolved_user_llm_args,
+    )
+
+    for task_id in task_ids:
+        if task_id in records_by_id:
+            rec = records_by_id[task_id]
+            print(
+                f"[{task_id}] resumed (already completed: passed={rec.passed} "
+                f"reward={rec.reward:.2f})"
+            )
+            continue
+
+        result = executor(task_id, budget_guard)
+        record = result.record
+        if record.task_id != task_id:
+            record = trace_payload_to_record({**result.trace_payload, "task_id": task_id})
+        records_by_id[task_id] = record
+
+        write_task_trace(run_dir, task_id, result.trace_payload)
+        manifest = _build_manifest(
+            repo_root=repo_root,
+            run_config=run_config,
+            resolved_user_llm_args=resolved_user_llm_args,
+            run_id=resolved_run_id,
+            created_at_utc=created_at_utc,
+            task_ids=task_ids,
+            records_by_id=records_by_id,
+            budget_guard=budget_guard,
+        )
+        write_manifest(run_dir, manifest)
+
+        print(
+            f"[{task_id}] passed={record.passed} reward={record.reward:.2f} "
+            f"turns={record.agent_turns} tools={len(record.tool_calls)} "
+            f"tokens={record.total_tokens} cost=${record.estimated_cost_usd:.6f}"
+            + (f" error={record.error}" if record.error else "")
+        )
+
+        if result.aborted_for_budget:
             print("Budget ceiling reached; aborting remaining tasks.")
             break
 
-    now_utc = dt.datetime.now(dt.UTC)
-    run_id = f"{now_utc.strftime('%Y%m%dT%H%M%SZ')}_{run_config.split}"
-    total_tokens = sum(r.total_tokens for r in results)
-    manifest = RunManifest(
-        schema_version="1.0",
-        run_id=run_id,
-        created_at_utc=now_utc.isoformat(),
-        git_commit=_get_git_commit(repo_root),
-        tau2_version=_get_tau2_version(),
-        tau2_commit=_get_tau2_commit(repo_root),
-        domain=run_config.domain,
-        retrieval_config=run_config.retrieval_config,
-        split=run_config.split,
-        seed=run_config.seed,
-        num_trials=run_config.num_trials,
-        agent_llm=run_config.agent_llm,
-        user_llm=run_config.user_llm,
-        max_turns=run_config.max_turns,
-        max_run_cost_usd=build_decimal_cost_float(run_config.budget.max_run_cost_usd),
-        project_cost_ceiling_usd=build_decimal_cost_float(
-            run_config.budget.project_cost_ceiling_usd
-        ),
+    final_manifest = _build_manifest(
+        repo_root=repo_root,
+        run_config=run_config,
+        resolved_user_llm_args=resolved_user_llm_args,
+        run_id=resolved_run_id,
+        created_at_utc=created_at_utc,
         task_ids=task_ids,
-        tasks_completed=len(results),
-        tasks_passed=sum(1 for r in results if r.passed),
-        total_tokens=total_tokens,
-        total_estimated_cost_usd=build_decimal_cost_float(budget_guard.total_cost_usd),
-        budget_exceeded=budget_guard.budget_exceeded,
-        results=results,
+        records_by_id=records_by_id,
+        budget_guard=budget_guard,
     )
-    run_dir = write_run_artifacts(output_dir, manifest, task_traces)
-    return run_dir, manifest
+    write_manifest(run_dir, final_manifest)
+    return run_dir, final_manifest
+
+
+def _parse_user_llm_args_flag(raw: str | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError("--user-llm-args must be a JSON object.")
+    return dict(parsed)
 
 
 def main() -> int:
@@ -403,6 +611,30 @@ def main() -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--check-models-only", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/runs"))
+    parser.add_argument(
+        "--task-ids",
+        type=str,
+        default=None,
+        help="Optional comma-separated subset of task IDs from the configured split.",
+    )
+    parser.add_argument(
+        "--resume-dir",
+        type=Path,
+        default=None,
+        help="Existing run directory to resume; error-free completed tasks are skipped.",
+    )
+    parser.add_argument(
+        "--run-id",
+        type=str,
+        default=None,
+        help="Optional explicit run directory name under --output-dir.",
+    )
+    parser.add_argument(
+        "--user-llm-args",
+        type=str,
+        default=None,
+        help="Optional JSON object overriding user_llm_args.",
+    )
     args = parser.parse_args()
 
     repo_root = _resolve_repo_root()
@@ -410,7 +642,14 @@ def main() -> int:
 
     run_config = load_run_config(args.config)
     split_manifest = load_task_splits(run_config.splits_file)
-    task_ids = select_task_ids(split_manifest, run_config.split)
+    split_task_ids = select_task_ids(split_manifest, run_config.split)
+    requested_ids = args.task_ids.split(",") if args.task_ids else None
+    task_ids = select_execution_task_ids(
+        split_task_ids,
+        requested_ids,
+        split_manifest=split_manifest,
+    )
+    user_llm_args_override = _parse_user_llm_args_flag(args.user_llm_args)
 
     model_infos = check_openrouter_models([run_config.agent_llm, run_config.user_llm])
     unavailable = [slug for slug, info in model_infos.items() if not info.available]
@@ -446,17 +685,23 @@ def main() -> int:
         )
         return 2
 
-    run_dir, manifest = _run_smoke_batch(
+    run_dir, manifest = _run_eval_batch(
         repo_root=repo_root,
         run_config=run_config,
         task_ids=task_ids,
         model_infos=model_infos,
         output_dir=args.output_dir,
+        run_id=args.run_id,
+        resume_dir=args.resume_dir,
+        user_llm_args_override=user_llm_args_override,
     )
     print(
         json.dumps(
             {
                 "run_dir": str(run_dir),
+                "role": manifest.role,
+                "retrieval_config": manifest.retrieval_config,
+                "tasks_scheduled": manifest.tasks_scheduled,
                 "tasks_completed": manifest.tasks_completed,
                 "tasks_passed": manifest.tasks_passed,
                 "total_tokens": manifest.total_tokens,

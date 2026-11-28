@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,9 @@ from dotenv import load_dotenv
 
 from agent_core.litellm_client import FORBIDDEN_MODEL_SLUGS
 from eval_harness.splits import EXECUTABLE_SPLITS, PROTECTED_SPLIT, HeldOutFirewallError
+
+SUPPORTED_RETRIEVAL_CONFIGS = frozenset({"bm25", "golden_retrieval"})
+ALLOWED_RUN_ROLES = frozenset({"candidate_eval", "diagnostic_oracle", "calibration"})
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,8 @@ class RunConfig:
     temperature: float
     budget: BudgetConfig
     fallback_pricing_per_1m_tokens: dict[str, ModelPricing]
+    role: str = "candidate_eval"
+    user_llm_args: dict[str, Any] = field(default_factory=dict)
 
 
 def _validate_model_slug(slug: str, role: str) -> str:
@@ -61,14 +67,60 @@ def _validate_model_slug(slug: str, role: str) -> str:
     return cleaned
 
 
+def build_user_llm_args(
+    run_config: RunConfig,
+    overrides: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build safe LiteLLM kwargs for the user simulator.
+
+    When ``reasoning_effort`` is supplied (e.g., for GPT-5 reasoning models),
+    ``temperature``/``top_p`` are not auto-injected and ``drop_params=True`` is set
+    so OpenRouter/LiteLLM safely drops unsupported sampling parameters.
+    """
+    merged: dict[str, Any] = {
+        str(k): v for k, v in run_config.user_llm_args.items() if v is not None
+    }
+    if overrides:
+        for key, value in overrides.items():
+            key_str = str(key)
+            if value is None:
+                merged.pop(key_str, None)
+            else:
+                merged[key_str] = value
+
+    if not merged:
+        return {"temperature": run_config.temperature}
+
+    if "reasoning_effort" in merged:
+        merged.setdefault("drop_params", True)
+        return merged
+
+    merged.setdefault("temperature", run_config.temperature)
+    return merged
+
+
 def load_run_config(path: Path) -> RunConfig:
     """Load and validate a JSON evaluation run configuration."""
     raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
 
     domain = str(raw["domain"])
     retrieval_config = str(raw["retrieval_config"])
-    if retrieval_config != "bm25":
-        raise ValueError(f"M0 only permits retrieval_config='bm25', got {retrieval_config!r}.")
+    if retrieval_config not in SUPPORTED_RETRIEVAL_CONFIGS:
+        raise ValueError(
+            f"Unsupported retrieval_config {retrieval_config!r}; "
+            f"allowed: {sorted(SUPPORTED_RETRIEVAL_CONFIGS)}."
+        )
+
+    default_role = (
+        "diagnostic_oracle" if retrieval_config == "golden_retrieval" else "candidate_eval"
+    )
+    role = str(raw.get("role") or default_role)
+    if role not in ALLOWED_RUN_ROLES:
+        raise ValueError(f"Unsupported role {role!r}; allowed: {sorted(ALLOWED_RUN_ROLES)}.")
+    if retrieval_config == "golden_retrieval" and role != "diagnostic_oracle":
+        raise ValueError(
+            "Runs with retrieval_config='golden_retrieval' must set role='diagnostic_oracle'."
+        )
 
     split = str(raw["split"])
     if split == PROTECTED_SPLIT:
@@ -86,6 +138,14 @@ def load_run_config(path: Path) -> RunConfig:
     max_turns = int(raw["max_turns"])
     max_errors = int(raw.get("max_errors", 10))
     temperature = float(raw.get("temperature", 0.0))
+
+    raw_user_llm_args = raw.get("user_llm_args")
+    if raw_user_llm_args is None:
+        user_llm_args: dict[str, Any] = {}
+    elif isinstance(raw_user_llm_args, dict):
+        user_llm_args = dict(raw_user_llm_args)
+    else:
+        raise ValueError("user_llm_args must be a JSON object when provided.")
 
     if num_trials <= 0:
         raise ValueError(f"num_trials must be positive, got {num_trials}")
@@ -130,6 +190,8 @@ def load_run_config(path: Path) -> RunConfig:
             project_cost_ceiling_usd=project_ceiling,
         ),
         fallback_pricing_per_1m_tokens=pricing,
+        role=role,
+        user_llm_args=user_llm_args,
     )
 
 

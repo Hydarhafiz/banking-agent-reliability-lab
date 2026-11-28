@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from eval_harness.budget import BudgetExceededError, BudgetGuard
-from eval_harness.config import load_run_config
+from eval_harness.config import build_user_llm_args, load_run_config
 from eval_harness.openrouter import check_openrouter_models
 from eval_harness.splits import HeldOutFirewallError
 
@@ -19,12 +19,44 @@ def test_committed_m0_smoke_config_loads_and_validates() -> None:
     cfg = load_run_config(Path("configs/m0_smoke.json"))
     assert cfg.domain == "banking_knowledge"
     assert cfg.retrieval_config == "bm25"
+    assert cfg.role == "candidate_eval"
     assert cfg.split == "smoke"
     assert cfg.num_trials == 1
     assert cfg.agent_llm == "openrouter/qwen/qwen3.7-flash"
     assert cfg.user_llm == "openrouter/openai/gpt-5-nano"
+    assert cfg.user_llm_args == {}
+    assert build_user_llm_args(cfg) == {"temperature": 0.0}
     assert cfg.budget.max_run_cost_usd == Decimal("2.00")
     assert cfg.budget.project_cost_ceiling_usd == Decimal("20.00")
+
+
+def test_committed_m1_dev_configs_and_user_llm_args_handling(tmp_path: Path) -> None:
+    b0_cfg = load_run_config(Path("configs/m1_dev_b0_bm25.json"))
+    assert b0_cfg.split == "dev"
+    assert b0_cfg.retrieval_config == "bm25"
+    assert b0_cfg.role == "candidate_eval"
+    assert b0_cfg.user_llm_args == {"reasoning_effort": "low"}
+    assert b0_cfg.budget.max_run_cost_usd == Decimal("3.00")
+    # reasoning_effort suppresses auto-injected temperature and sets drop_params=True
+    resolved_b0 = build_user_llm_args(b0_cfg)
+    assert resolved_b0 == {"reasoning_effort": "low", "drop_params": True}
+    assert "temperature" not in resolved_b0
+
+    oracle_cfg = load_run_config(Path("configs/m1_dev_oracle_golden.json"))
+    assert oracle_cfg.split == "dev"
+    assert oracle_cfg.retrieval_config == "golden_retrieval"
+    assert oracle_cfg.role == "diagnostic_oracle"
+    assert build_user_llm_args(oracle_cfg, {"reasoning_effort": None, "top_p": 0.9}) == {
+        "top_p": 0.9,
+        "temperature": 0.0,
+    }
+
+    bad_oracle = json.loads(Path("configs/m1_dev_oracle_golden.json").read_text(encoding="utf-8"))
+    bad_oracle["role"] = "candidate_eval"
+    bad_oracle_path = tmp_path / "bad_oracle.json"
+    bad_oracle_path.write_text(json.dumps(bad_oracle), encoding="utf-8")
+    with pytest.raises(ValueError, match="diagnostic_oracle"):
+        load_run_config(bad_oracle_path)
 
 
 def test_run_config_rejects_openrouter_auto_and_held_out_split(tmp_path: Path) -> None:

@@ -1,0 +1,31 @@
+{
+  "domain": "banking_knowledge",
+  "retrieval_config": "golden_retrieval",
+  "role": "diagnostic_oracle",
+  "split": "dev",
+  "splits_file": "configs/task_splits.json",
+  "num_trials": 1,
+  "seed": 42,
+  "agent_llm": "openrouter/qwen/qwen3.7-flash",
+  "user_llm": "openrouter/openai/gpt-5-nano",
+  "user_llm_args": {
+    "reasoning_effort": "low"
+  },
+  "max_turns": 20,
+  "max_errors": 10,
+  "temperature": 0.0,
+  "budget": {
+    "max_run_cost_usd": "3.00",
+    "project_cost_ceiling_usd": "20.00"
+  },
+  "fallback_pricing_per_1m_tokens": {
+    "openrouter/qwen/qwen3.7-flash": {
+      "prompt_usd": "0.05",
+      "completion_usd": "0.20"
+    },
+    "openrouter/openai/gpt-5-nano": {
+      "prompt_usd": "0.05",
+      "completion_usd": "0.40"
+    }
+  }
+}

@@ -31,7 +31,7 @@
 
 ### `M1-2`: Evaluation Plumbing, Configs & Offline Diagnostics
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
 - **Outcome:** Add `user_llm_args` config support (with `drop_params=True` and GPT-5 safe parameter handling), `golden_retrieval` (`role: "diagnostic_oracle"`) validation, per-task atomic persistence and `--resume-dir` / `--task-ids` / `--user-llm-args` / `--run-id` CLI flags in `runner.py`, offline trace analyzer `src/eval_harness/diagnostics.py`, M1 configs (`configs/m1_dev_b0_bm25.json`, `configs/m1_dev_oracle_golden.json`), and offline `pytest` coverage.
 - **Scope / Non-Goals:** `src/eval_harness/`, `configs/`, and `tests/` only; zero edits to `src/agent_core/`.

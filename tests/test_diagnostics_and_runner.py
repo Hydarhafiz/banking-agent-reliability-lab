@@ -1,0 +1,482 @@
+"""Offline tests for diagnostics analyzer, resumable runner, and oracle comparison."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eval_harness.budget import BudgetGuard
+from eval_harness.config import load_run_config
+from eval_harness.diagnostics import (
+    analyze_run_dir,
+    analyze_task_trace,
+    compare_bm25_and_oracle,
+    compute_percentile,
+    extract_kb_retrieved_doc_ids,
+)
+from eval_harness.manifest import (
+    RunManifest,
+    TaskTraceRecord,
+    ToolCallRecord,
+    write_manifest,
+    write_task_trace,
+)
+from eval_harness.openrouter import ModelInfo
+from eval_harness.runner import (
+    TaskExecutionResult,
+    _run_eval_batch,
+    select_execution_task_ids,
+)
+from eval_harness.splits import HeldOutFirewallError, load_task_splits, select_task_ids
+
+
+def _make_trace(
+    task_id: str,
+    *,
+    passed: bool,
+    latency_ms: float,
+    tool_calls: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
+    stopped_reason: str | None = None,
+    termination_reason: str = "TerminationReason.USER_STOP",
+    reward_basis: str = "DB",
+    error: str | None = None,
+    agent_prompt: int = 1000,
+    agent_completion: int = 100,
+    user_prompt: int = 400,
+    user_completion: int = 80,
+    agent_cost: str = "0.001000",
+    user_cost: str = "0.000500",
+) -> dict[str, Any]:
+    total_cost = Decimal(agent_cost) + Decimal(user_cost)
+    return {
+        "task_id": task_id,
+        "passed": passed,
+        "reward": 1.0 if passed else 0.0,
+        "reward_breakdown": {reward_basis: 1.0 if passed else 0.0},
+        "termination_reason": termination_reason,
+        "agent_turns": 5,
+        "stopped_reason": stopped_reason,
+        "tool_calls": tool_calls,
+        "latency_ms": latency_ms,
+        "tokens": {
+            "agent_prompt": agent_prompt,
+            "agent_completion": agent_completion,
+            "user_prompt": user_prompt,
+            "user_completion": user_completion,
+            "total": agent_prompt + agent_completion + user_prompt + user_completion,
+        },
+        "cost_breakdown": {
+            "agent_usd": agent_cost,
+            "user_usd": user_cost,
+        },
+        "estimated_cost_usd": float(total_cost),
+        "error": error,
+        "messages": messages,
+    }
+
+
+def test_diagnostics_extracts_kb_recall_signals_and_percentiles(tmp_path: Path) -> None:
+    assert compute_percentile([10.0, 20.0, 30.0, 40.0], 50.0) == 25.0
+    assert compute_percentile([10.0, 20.0, 30.0, 40.0], 95.0) == pytest.approx(38.5)
+
+    tasks_dir = tmp_path / "tasks"
+    tasks_dir.mkdir()
+    (tasks_dir / "task_001.json").write_text(
+        json.dumps({"id": "task_001", "required_documents": ["doc_a", "doc_b"]}),
+        encoding="utf-8",
+    )
+    (tasks_dir / "task_002.json").write_text(
+        json.dumps({"id": "task_002", "required_documents": ["doc_c"]}),
+        encoding="utf-8",
+    )
+
+    trace_001 = _make_trace(
+        "task_001",
+        passed=False,
+        latency_ms=1000.0,
+        stopped_reason="max_turns_reached",
+        tool_calls=[
+            {"id": "tc1", "name": "KB_search", "arguments": {"query": "Fee   Waiver"}, "turn": 1},
+            {"id": "tc2", "name": "KB_search", "arguments": {"query": "fee waiver"}, "turn": 2},
+            {
+                "id": "tc3",
+                "name": "call_discoverable_agent_tool",
+                "arguments": {"agent_tool_name": "waive_fee_1111"},
+                "turn": 3,
+            },
+            {
+                "id": "tc4",
+                "name": "open_bank_account_4821",
+                "arguments": {"user_id": "u1"},
+                "turn": 4,
+            },
+        ],
+        messages=[
+            {
+                "id": "tc1",
+                "role": "tool",
+                "content": "1. Doc A\n   ID: doc_a\n   Score: 10.0\n   Content: ...",
+            },
+            {
+                "id": "tc3",
+                "role": "tool",
+                "content": "Error: Tool 'waive_fee_1111' has not been unlocked.",
+            },
+        ],
+    )
+    trace_002 = _make_trace(
+        "task_002",
+        passed=False,
+        latency_ms=3000.0,
+        tool_calls=[
+            {"id": "tc_k", "name": "KB_search", "arguments": {"query": "doc c"}, "turn": 1},
+        ],
+        messages=[
+            {
+                "id": "tc_k",
+                "role": "tool",
+                "content": "1. Doc C\n   ID: doc_c\n   Score: 12.0\n   Content: ...",
+            },
+        ],
+    )
+
+    assert extract_kb_retrieved_doc_ids(trace_001) == {"doc_a"}
+    diag_001 = analyze_task_trace(trace_001, required_documents=["doc_a", "doc_b"])
+    assert diag_001.doc_recall == pytest.approx(0.5)
+    assert diag_001.missing_required_docs == ("doc_b",)
+    assert diag_001.signals.duplicate_consecutive_kb_searches == 1
+    assert diag_001.signals.un_unlocked_discoverable_calls == 1
+    assert diag_001.signals.direct_discoverable_tool_calls == 1
+    assert diag_001.signals.hit_max_turns is True
+
+    diag_002 = analyze_task_trace(trace_002, required_documents=["doc_c"])
+    assert diag_002.doc_recall == pytest.approx(1.0)
+    assert diag_002.signals.premature_stop_zero_mutating_calls is True
+
+    run_dir = tmp_path / "bm25_run"
+    write_manifest(
+        run_dir,
+        RunManifest(
+            schema_version="1.0",
+            run_id="bm25_run",
+            created_at_utc="2026-11-28T00:00:00+00:00",
+            git_commit="abc",
+            tau2_version="1.0.1",
+            tau2_commit="def",
+            domain="banking_knowledge",
+            retrieval_config="bm25",
+            split="dev",
+            seed=42,
+            num_trials=1,
+            agent_llm="openrouter/qwen/qwen3.7-flash",
+            user_llm="openrouter/openai/gpt-5-nano",
+            max_turns=20,
+            max_run_cost_usd=3.0,
+            project_cost_ceiling_usd=20.0,
+            task_ids=["task_001", "task_002"],
+            tasks_completed=2,
+            tasks_passed=0,
+            total_tokens=3160,
+            total_estimated_cost_usd=0.003,
+            budget_exceeded=False,
+            results=[],
+            role="candidate_eval",
+            tasks_scheduled=2,
+        ),
+    )
+    write_task_trace(run_dir, "task_001", trace_001)
+    write_task_trace(run_dir, "task_002", trace_002)
+
+    summary = analyze_run_dir(run_dir, tasks_dir=tasks_dir)
+    assert summary.pass_at_1_str == "0/2"
+    assert summary.p50_latency_ms == 2000.0
+    assert summary.mean_tool_calls == 2.5
+    assert summary.total_cost_usd == Decimal("0.003000")
+    assert summary.mean_doc_recall == pytest.approx(0.75)
+    assert summary.micro_doc_recall == pytest.approx(2 / 3, rel=1e-4)
+    assert summary.tasks_with_duplicate_kb_search == 1
+    assert summary.tasks_with_direct_discoverable_call == 1
+    assert summary.tasks_with_un_unlocked_discoverable_call == 1
+    assert summary.tasks_hit_max_turns == 1
+    assert summary.tasks_premature_stop_zero_mutating == 1
+
+
+def test_diagnostics_oracle_matrix_and_held_out_firewall(tmp_path: Path) -> None:
+    def _build_run(name: str, retrieval: str, role: str, outcomes: dict[str, bool]) -> Path:
+        run_dir = tmp_path / name
+        write_manifest(
+            run_dir,
+            RunManifest(
+                schema_version="1.0",
+                run_id=name,
+                created_at_utc="2026-11-28T00:00:00+00:00",
+                git_commit="abc",
+                tau2_version="1.0.1",
+                tau2_commit="def",
+                domain="banking_knowledge",
+                retrieval_config=retrieval,
+                split="dev",
+                seed=42,
+                num_trials=1,
+                agent_llm="openrouter/qwen/qwen3.7-flash",
+                user_llm="openrouter/openai/gpt-5-nano",
+                max_turns=20,
+                max_run_cost_usd=3.0,
+                project_cost_ceiling_usd=20.0,
+                task_ids=list(outcomes.keys()),
+                tasks_completed=len(outcomes),
+                tasks_passed=sum(1 for v in outcomes.values() if v),
+                total_tokens=400,
+                total_estimated_cost_usd=0.001,
+                budget_exceeded=False,
+                results=[],
+                role=role,
+                tasks_scheduled=len(outcomes),
+            ),
+        )
+        for tid, ok in outcomes.items():
+            write_task_trace(
+                run_dir,
+                tid,
+                _make_trace(tid, passed=ok, latency_ms=100.0, tool_calls=[], messages=[]),
+            )
+        return run_dir
+
+    bm25_dir = _build_run(
+        "bm25",
+        "bm25",
+        "candidate_eval",
+        {"t1": True, "t2": False, "t3": False, "t4": True},
+    )
+    oracle_dir = _build_run(
+        "oracle",
+        "golden_retrieval",
+        "diagnostic_oracle",
+        {"t1": True, "t2": True, "t3": False, "t4": False},
+    )
+    matrix = compare_bm25_and_oracle(analyze_run_dir(bm25_dir), analyze_run_dir(oracle_dir))
+    assert matrix.passed_both == ("t1",)
+    assert matrix.passed_golden_only == ("t2",)
+    assert matrix.failed_both == ("t3",)
+    assert matrix.passed_bm25_only == ("t4",)
+
+    held_out_dir = tmp_path / "held_out_run"
+    write_manifest(
+        held_out_dir,
+        RunManifest(
+            schema_version="1.0",
+            run_id="held_out_run",
+            created_at_utc="2026-11-28T00:00:00+00:00",
+            git_commit="abc",
+            tau2_version="1.0.1",
+            tau2_commit="def",
+            domain="banking_knowledge",
+            retrieval_config="bm25",
+            split="held_out",
+            seed=42,
+            num_trials=1,
+            agent_llm="openrouter/qwen/qwen3.7-flash",
+            user_llm="openrouter/openai/gpt-5-nano",
+            max_turns=20,
+            max_run_cost_usd=3.0,
+            project_cost_ceiling_usd=20.0,
+            task_ids=[],
+            tasks_completed=0,
+            tasks_passed=0,
+            total_tokens=0,
+            total_estimated_cost_usd=0.0,
+            budget_exceeded=False,
+            results=[],
+        ),
+    )
+    with pytest.raises(HeldOutFirewallError):
+        analyze_run_dir(held_out_dir)
+
+
+def test_resumable_runner_skips_completed_retries_errors_and_enforces_firewall(
+    tmp_path: Path,
+) -> None:
+    split_manifest = load_task_splits(Path("configs/task_splits.json"))
+    smoke_ids = select_task_ids(split_manifest, "smoke")
+    held_out_id = split_manifest.splits["held_out"][0]
+
+    with pytest.raises(HeldOutFirewallError):
+        select_execution_task_ids(smoke_ids, [held_out_id], split_manifest=split_manifest)
+    assert select_execution_task_ids(smoke_ids, ["task_098", "task_034"]) == [
+        "task_098",
+        "task_034",
+    ]
+
+    cfg = load_run_config(Path("configs/m1_dev_b0_bm25.json"))
+    model_infos = {
+        cfg.agent_llm: ModelInfo(
+            slug=cfg.agent_llm,
+            openrouter_id="qwen/qwen3.7-flash",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.05"),
+            completion_price_per_1m=Decimal("0.20"),
+        ),
+        cfg.user_llm: ModelInfo(
+            slug=cfg.user_llm,
+            openrouter_id="openai/gpt-5-nano",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.05"),
+            completion_price_per_1m=Decimal("0.40"),
+        ),
+    }
+
+    calls_attempt_1: list[str] = []
+
+    def _exec_attempt_1(task_id: str, guard: BudgetGuard) -> TaskExecutionResult:
+        calls_attempt_1.append(task_id)
+        if task_id == "task_034":
+            guard.record_usage("agent", 100, 20, Decimal("0.001000"))
+            guard.record_usage("user", 50, 10, Decimal("0.000500"))
+            trace = _make_trace(
+                task_id,
+                passed=True,
+                latency_ms=150.0,
+                tool_calls=[],
+                messages=[],
+                agent_prompt=100,
+                agent_completion=20,
+                user_prompt=50,
+                user_completion=10,
+                agent_cost="0.001000",
+                user_cost="0.000500",
+            )
+            return TaskExecutionResult(
+                record=TaskTraceRecord(
+                    task_id=task_id,
+                    passed=True,
+                    reward=1.0,
+                    reward_breakdown={"ACTION": 1.0},
+                    termination_reason="user_stop",
+                    agent_turns=3,
+                    stopped_reason=None,
+                    tool_calls=[ToolCallRecord(id="1", name="KB_search", arguments={}, turn=1)],
+                    latency_ms=150.0,
+                    agent_prompt_tokens=100,
+                    agent_completion_tokens=20,
+                    user_prompt_tokens=50,
+                    user_completion_tokens=10,
+                    total_tokens=180,
+                    estimated_cost_usd=0.0015,
+                    error=None,
+                ),
+                trace_payload=trace,
+            )
+
+        trace_err = _make_trace(
+            task_id,
+            passed=False,
+            latency_ms=50.0,
+            tool_calls=[],
+            messages=[],
+            error="TransientTimeout",
+            agent_prompt=0,
+            agent_completion=0,
+            user_prompt=0,
+            user_completion=0,
+            agent_cost="0",
+            user_cost="0",
+        )
+        return TaskExecutionResult(
+            record=TaskTraceRecord(
+                task_id=task_id,
+                passed=False,
+                reward=0.0,
+                reward_breakdown={},
+                termination_reason="error",
+                agent_turns=0,
+                stopped_reason=None,
+                tool_calls=[],
+                latency_ms=50.0,
+                agent_prompt_tokens=0,
+                agent_completion_tokens=0,
+                user_prompt_tokens=0,
+                user_completion_tokens=0,
+                total_tokens=0,
+                estimated_cost_usd=0.0,
+                error="TransientTimeout",
+            ),
+            trace_payload=trace_err,
+        )
+
+    run_dir, manifest_1 = _run_eval_batch(
+        repo_root=Path("."),
+        run_config=cfg,
+        task_ids=["task_034", "task_098"],
+        model_infos=model_infos,
+        output_dir=tmp_path,
+        run_id="resume_test",
+        task_executor=_exec_attempt_1,
+    )
+    assert calls_attempt_1 == ["task_034", "task_098"]
+    assert manifest_1.tasks_completed == 2
+    assert manifest_1.tasks_passed == 1
+
+    calls_attempt_2: list[str] = []
+
+    def _exec_attempt_2(task_id: str, guard: BudgetGuard) -> TaskExecutionResult:
+        calls_attempt_2.append(task_id)
+        guard.record_usage("agent", 200, 40, Decimal("0.002000"))
+        trace = _make_trace(
+            task_id,
+            passed=True,
+            latency_ms=200.0,
+            tool_calls=[],
+            messages=[],
+            agent_prompt=200,
+            agent_completion=40,
+            user_prompt=0,
+            user_completion=0,
+            agent_cost="0.002000",
+            user_cost="0",
+        )
+        return TaskExecutionResult(
+            record=TaskTraceRecord(
+                task_id=task_id,
+                passed=True,
+                reward=1.0,
+                reward_breakdown={"DB": 1.0},
+                termination_reason="user_stop",
+                agent_turns=4,
+                stopped_reason=None,
+                tool_calls=[],
+                latency_ms=200.0,
+                agent_prompt_tokens=200,
+                agent_completion_tokens=40,
+                user_prompt_tokens=0,
+                user_completion_tokens=0,
+                total_tokens=240,
+                estimated_cost_usd=0.002,
+                error=None,
+            ),
+            trace_payload=trace,
+        )
+
+    resumed_dir, manifest_2 = _run_eval_batch(
+        repo_root=Path("."),
+        run_config=cfg,
+        task_ids=["task_034", "task_098"],
+        model_infos=model_infos,
+        output_dir=tmp_path,
+        resume_dir=run_dir,
+        task_executor=_exec_attempt_2,
+    )
+    assert resumed_dir == run_dir
+    # task_034 was error-free so it was skipped; task_098 had an error so it was retried.
+    assert calls_attempt_2 == ["task_098"]
+    assert [r.task_id for r in manifest_2.results] == ["task_034", "task_098"]
+    assert manifest_2.tasks_passed == 2
+    assert manifest_2.tasks_scheduled == 2
+    assert manifest_2.total_estimated_cost_usd == pytest.approx(0.0035)
+    assert manifest_2.user_llm_args == {"reasoning_effort": "low", "drop_params": True}
