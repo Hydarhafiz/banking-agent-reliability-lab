@@ -1,66 +1,59 @@
-# Active Milestone — `milestone-0`
+# Active Milestone — `milestone-1`
 
-**Title:** Benchmark Feasibility, Project Skeleton & Smoke Test  
-**Status:** `done`  
+**Title:** Simulator Speed Calibration, Clean Dev Baseline (B0), Oracle Diagnostic & Failure Taxonomy  
+**Status:** `in_progress`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
 - `uv run pytest -v`
 
-## Non-Goals (Strictly Deferred)
-- No LangGraph, MCP, multi-agent orchestration, Qdrant, embeddings, shell/sandbox search, Docker, or FastAPI.
-- No custom safety guardrails or prompt tuning (minimal clean baseline only).
-- Never inspect, log, or execute any task from the `held_out` split.
+## Strict M1 Non-Goals & Firewall Rules
+- **Unchanged Baseline Agent (`B0`):** Do NOT modify `src/agent_core/` (`BaselineBankingAgent` or `LiteLLMClient`). No search-loop blockers, no tool-unlock fixes, and no system prompt edits in M1.
+- **`held_out` Firewall:** Run ONLY on `smoke` (2-task calibration) and `dev` (20 tasks). Never inspect, log, or execute any task from `held_out`.
+- **Zero `required_documents` Leakage:** In `bm25` runs, pass `task=None` into `tau2` environment construction; `required_documents` may ONLY be read offline *after* simulations complete to compute diagnostic document recall.
+
+## Verified `NL_ASSERTION` Audit Finding
+- Across the 97 `banking_knowledge` tasks in `tau2-bench` `v1.0.1`, the single `["DB", "NL_ASSERTION"]` task landed in neither `dev` (`0`) nor `held_out` (`0`) nor `smoke` (`0`) — it remains in the unassigned pool (`1`). No `NL_ASSERTION` LLM judge runs during `dev` or `held_out` evaluations, and upstream `tau2-bench` requires zero patching.
 
 ---
 
 ## Feature Contracts
 
-### `M0-1`: Canonical SDD Specs & Repository Policy
+### `M1-1`: Canonical M1 Specs & Architecture Overview
 - **Type:** `planning`
 - **Status:** `done`
 - **Route:** `["architect-planner"]`
-- **Outcome:** Establish `.gitignore`, `.env.example`, `README.md`, and canonical SDD docs (`roadmap.md`, `milestone.md`, `architecture.md`, `planning-sources.md`).
-- **Scope / Non-Goals:** Repo structure, secrets policy, and milestone plan only; no product code or dependency installation.
-- **Entry Gate:** Empty Git repository on `main`.
-- **Exit Gate & Acceptance (`M0-1-01`, `M0-1-02`):** `.sdd/` ignored, `.env.example` placeholder-only, `sdd_preflight.py` passes, and one planning commit created.
-- **Durable Evidence:** `docs/core/{roadmap,milestone,architecture,planning-sources}.md`, `README.md`, `.gitignore`, `.env.example`.
+- **Outcome:** Define `milestone-1` feature contracts in `docs/core/milestone.md`, update `docs/core/roadmap.md`, record the verified `NL_ASSERTION` split audit, and update `docs/core/architecture.md` with a plain-English System Overview and Mermaid component diagram.
+- **Scope / Non-Goals:** Planning and canonical documentation only; no code or config edits.
+- **Entry Gate:** M0 reconciled on `main` (`7859682`).
+- **Exit Gate & Acceptance (`M1-1-01`, `M1-1-02`):** `sdd_preflight.py` passes, `docs/core/{milestone,roadmap,architecture}.md` aligned with M1 rules and `NL_ASSERTION` audit, one planning commit created.
+- **Durable Evidence:** `docs/core/{milestone,roadmap,architecture}.md`.
 
-### `M0-2`: Pinned Environment, Benchmark Audit & Deterministic Task Splits
+### `M1-2`: Evaluation Plumbing, Configs & Offline Diagnostics
 - **Type:** `build`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Python 3.12 + `uv` environment pinned to `tau2-bench` `v1.0.1` (`knowledge` extra), `banking_knowledge` audit in `docs/m0_benchmark_audit.md`, deterministic `configs/task_splits.json` (`dev=20`, `held_out=30`, `smoke=5` from `dev`), and `configs/m0_smoke.json`.
-- **Scope / Non-Goals:** Pinned environment, data setup helper, audit doc, split builder/firewall, and offline split tests; no agent implementation or live LLM calls.
-- **Entry Gate:** `M0-1` committed.
-- **Exit Gate & Acceptance (`M0-2-01`..`M0-2-04`):** `tau2 check-data` passes with `v1.0.1` data, `docs/m0_benchmark_audit.md` documents task/doc counts, grading mechanics, and issues #574/#599 status without patching `tau2-bench`, `tests/test_task_splits.py` and `ruff` pass.
-- **Durable Evidence:** `.python-version`, `pyproject.toml`, `uv.lock`, `scripts/setup_tau2_data.sh`, `src/eval_harness/splits.py`, `configs/task_splits.json`, `configs/m0_smoke.json`, `docs/m0_benchmark_audit.md`, `tests/test_task_splits.py`.
+- **Outcome:** Add `user_llm_args` config support (with `drop_params=True` and GPT-5 safe parameter handling), `golden_retrieval` (`role: "diagnostic_oracle"`) validation, per-task atomic persistence and `--resume-dir` / `--task-ids` / `--user-llm-args` / `--run-id` CLI flags in `runner.py`, offline trace analyzer `src/eval_harness/diagnostics.py`, M1 configs (`configs/m1_dev_b0_bm25.json`, `configs/m1_dev_oracle_golden.json`), and offline `pytest` coverage.
+- **Scope / Non-Goals:** `src/eval_harness/`, `configs/`, and `tests/` only; zero edits to `src/agent_core/`.
+- **Entry Gate:** `M1-1` committed.
+- **Exit Gate & Acceptance (`M1-2-01`..`M1-2-04`):** `test_architecture_boundary.py` passes, offline `pytest` suite covers `user_llm_args`, `golden_retrieval` diagnostic role tagging, resumable runner, and `diagnostics.py` signals/recall/2×2 matrix; `ruff format --check` and `ruff check` pass.
+- **Durable Evidence:** `src/eval_harness/{config,manifest,runner,diagnostics}.py`, `configs/m1_dev_*.json`, `tests/test_*.py`.
 
-### `M0-3`: Baseline Agent Core, `tau2` Adapter, Budget Guard & Manifest Writer
-- **Type:** `build`
-- **Status:** `done`
-- **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Pure `src/agent_core/` (`BaselineBankingAgent`, `LiteLLMClient`, typed contracts) decoupled from `tau2`/`eval_harness`, plus `src/eval_harness/` (`config.py`, `budget.py`, `openrouter.py`, `tau2_adapter.py`, `manifest.py`, `runner.py`) and full offline `pytest` suite.
-- **Scope / Non-Goals:** Minimal baseline only (`bm25` retrieval, bounded turns, `$2.00` run / `$20.00` project budget guard, no `openrouter/auto`); no custom guardrails or prompt tuning.
-- **Entry Gate:** `M0-2` committed.
-- **Exit Gate & Acceptance (`M0-3-01`..`M0-3-05`):** AST boundary check passes, offline mocked agent/adapter/budget/config/manifest tests pass, `ruff format --check` and `ruff check` pass.
-- **Durable Evidence:** `src/agent_core/*.py`, `src/eval_harness/*.py`, `tests/test_*.py`.
-
-### `M0-4`: Live 5-Task OpenRouter Smoke Test & Report
+### `M1-3`: Speed Calibration, B0 Dev Baseline, Oracle Diagnostic & Failure Taxonomy
 - **Type:** `verification-only`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["tdd-loop"]`
-- **Outcome:** Verify OpenRouter model slugs, execute 1-trial smoke run across the 5 `smoke` tasks using `bm25`, archive a sanitized sample manifest, and publish `docs/m0_smoke_report.md`.
-- **Scope / Non-Goals:** Verification on `smoke` split only; never run `held_out`.
-- **Entry Gate:** `M0-3` committed and `OPENROUTER_API_KEY` available in runtime environment / `.env`.
-- **Exit Gate & Acceptance (`M0-4-01`..`M0-4-03`):** Model check passes, 5-task smoke manifest & traces recorded under `artifacts/runs/`, `artifacts/samples/m0_smoke_manifest.sample.json` and `docs/m0_smoke_report.md` committed, offline `pytest` + `ruff` pass.
-- **Durable Evidence:** `docs/m0_smoke_report.md`, `artifacts/samples/m0_smoke_manifest.sample.json`.
+- **Outcome:** Run 2-task speed calibration (`task_034`, `task_098`) with `reasoning_effort="low"`, execute 20-task `dev` `B0 (bm25)` and 20-task `dev` `Oracle (golden_retrieval)` runs, inspect every failed `bm25` trace, and publish `docs/m1_baseline_and_diagnostic.md` with calibration results, headline table, 2×2 comparison matrix, per-task failure taxonomy, and ranked M2 recommendations.
+- **Scope / Non-Goals:** Calibration on `smoke` subset and evaluation on `dev` only; never touch `held_out` or `src/agent_core/`.
+- **Entry Gate:** `M1-2` committed and `OPENROUTER_API_KEY` available in runtime environment.
+- **Exit Gate & Acceptance (`M1-3-01`..`M1-3-04`):** Calibration verified before 20-task runs; all 20 `dev` tasks accounted for in both `B0 (bm25)` and `Oracle (golden_retrieval)`; `docs/m1_baseline_and_diagnostic.md` and sanitized sample manifests committed; `ruff` and `pytest` pass.
+- **Durable Evidence:** `docs/m1_baseline_and_diagnostic.md`, `artifacts/samples/m1_dev_*.sample.json`.
 
-### `M0-5`: Milestone 0 Closure & Reconciliation
+### `M1-4`: Milestone 1 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconcile canonical documentation against verified repository state, update `roadmap.md` with M0 summary, ensure clean worktree and `.sdd/` cleanup, and report M0 Exit Gate metrics.
-- **Entry Gate:** `M0-4` committed.
-- **Exit Gate & Acceptance (`M0-5-01`):** All canonical docs accurate, final read-only `ruff` + `pytest` pass, `.sdd/` purged locally, single reconciliation commit created.
-- **Durable Evidence:** Updated `docs/core/{roadmap,milestone,architecture}.md`, `README.md`.
+- **Outcome:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M1 metrics, drop `(Planned)` labels for implemented M1 components, clean up `.sdd/` state, and verify final read-only `ruff` and `pytest` results.
+- **Entry Gate:** `M1-3` committed.
+- **Exit Gate & Acceptance (`M1-4-01`):** All canonical docs and `README.md` reflect verified M1 state, `.sdd/active/milestone-1/` purged locally, single reconciliation commit created.
+- **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.
