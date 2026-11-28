@@ -35,18 +35,32 @@ def test_committed_m1_dev_configs_and_user_llm_args_handling(tmp_path: Path) -> 
     assert b0_cfg.split == "dev"
     assert b0_cfg.retrieval_config == "bm25"
     assert b0_cfg.role == "candidate_eval"
-    assert b0_cfg.user_llm_args == {"reasoning_effort": "low"}
+    assert b0_cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
+    assert b0_cfg.user_llm_args == {"temperature": 0.0}
     assert b0_cfg.budget.max_run_cost_usd == Decimal("3.00")
-    # reasoning_effort suppresses auto-injected temperature and sets drop_params=True
-    resolved_b0 = build_user_llm_args(b0_cfg)
-    assert resolved_b0 == {"reasoning_effort": "low", "drop_params": True}
-    assert "temperature" not in resolved_b0
+    assert build_user_llm_args(b0_cfg) == {"temperature": 0.0}
 
     oracle_cfg = load_run_config(Path("configs/m1_dev_oracle_golden.json"))
     assert oracle_cfg.split == "dev"
     assert oracle_cfg.retrieval_config == "golden_retrieval"
     assert oracle_cfg.role == "diagnostic_oracle"
-    assert build_user_llm_args(oracle_cfg, {"reasoning_effort": None, "top_p": 0.9}) == {
+    assert oracle_cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
+    assert build_user_llm_args(oracle_cfg, {"top_p": 0.9}) == {
+        "temperature": 0.0,
+        "top_p": 0.9,
+    }
+
+    # Verify reasoning_effort suppresses auto-injected temperature and sets drop_params=True
+    reasoning_raw = json.loads(Path("configs/m1_dev_b0_bm25.json").read_text(encoding="utf-8"))
+    reasoning_raw["user_llm"] = "openrouter/openai/gpt-5-nano"
+    reasoning_raw["user_llm_args"] = {"reasoning_effort": "low"}
+    reasoning_path = tmp_path / "reasoning_cfg.json"
+    reasoning_path.write_text(json.dumps(reasoning_raw), encoding="utf-8")
+    reasoning_cfg = load_run_config(reasoning_path)
+    resolved_reasoning = build_user_llm_args(reasoning_cfg)
+    assert resolved_reasoning == {"reasoning_effort": "low", "drop_params": True}
+    assert "temperature" not in resolved_reasoning
+    assert build_user_llm_args(reasoning_cfg, {"reasoning_effort": None, "top_p": 0.9}) == {
         "top_p": 0.9,
         "temperature": 0.0,
     }

@@ -324,11 +324,11 @@ def test_resumable_runner_skips_completed_retries_errors_and_enforces_firewall(
         ),
         cfg.user_llm: ModelInfo(
             slug=cfg.user_llm,
-            openrouter_id="openai/gpt-5-nano",
+            openrouter_id="openai/gpt-4.1-mini",
             available=True,
             supports_tools=True,
-            prompt_price_per_1m=Decimal("0.05"),
-            completion_price_per_1m=Decimal("0.40"),
+            prompt_price_per_1m=Decimal("0.40"),
+            completion_price_per_1m=Decimal("1.60"),
         ),
     }
 
@@ -479,4 +479,4 @@ def test_resumable_runner_skips_completed_retries_errors_and_enforces_firewall(
     assert manifest_2.tasks_passed == 2
     assert manifest_2.tasks_scheduled == 2
     assert manifest_2.total_estimated_cost_usd == pytest.approx(0.0035)
-    assert manifest_2.user_llm_args == {"reasoning_effort": "low", "drop_params": True}
+    assert manifest_2.user_llm_args == {"temperature": 0.0}

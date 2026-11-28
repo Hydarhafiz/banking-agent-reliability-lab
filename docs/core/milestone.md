@@ -41,7 +41,7 @@
 
 ### `M1-3`: Speed Calibration, B0 Dev Baseline, Oracle Diagnostic & Failure Taxonomy
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
 - **Outcome:** Run 2-task speed calibration (`task_034`, `task_098`) with `reasoning_effort="low"`, execute 20-task `dev` `B0 (bm25)` and 20-task `dev` `Oracle (golden_retrieval)` runs, inspect every failed `bm25` trace, and publish `docs/m1_baseline_and_diagnostic.md` with calibration results, headline table, 2×2 comparison matrix, per-task failure taxonomy, and ranked M2 recommendations.
 - **Scope / Non-Goals:** Calibration on `smoke` subset and evaluation on `dev` only; never touch `held_out` or `src/agent_core/`.

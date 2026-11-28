@@ -348,7 +348,9 @@ def _build_tau2_task_executor(
             max_steps=run_config.max_turns * 3,
             max_errors=run_config.max_errors,
             seed=run_config.seed,
-            validate_communication=True,
+            # Match tau2 TextRunConfig.enforce_communication_protocol=False default so user
+            # tool calls accompanied by text do not trigger premature USER_ERROR terminations.
+            validate_communication=False,
         )
 
         start = time.perf_counter()
