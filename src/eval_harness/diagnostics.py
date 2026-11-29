@@ -6,17 +6,29 @@ import argparse
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from eval_harness.manifest import compute_cache_hit_rate_pct
 from eval_harness.splits import PROTECTED_SPLIT, HeldOutFirewallError, load_task_splits
+
+RETRIEVAL_TOOL_NAMES = frozenset(
+    {
+        "KB_search",
+        "grep",
+        "KB_search_bm25",
+        "KB_search_dense",
+    }
+)
 
 STANDARD_BANKING_TOOLS = frozenset(
     {
         "KB_search",
+        "grep",
         "transfer_to_human_agents",
         "get_current_time",
         "get_user_information_by_id",
@@ -58,6 +70,9 @@ class TaskSignals:
     hit_max_turns: bool
     mutating_tool_calls: int
     premature_stop_zero_mutating_calls: bool
+    grep_calls: int = 0
+    guard_triggers_count: int = 0
+    guard_triggers_recovered: int = 0
 
 
 @dataclass(frozen=True)
@@ -84,6 +99,11 @@ class TaskDiagnostic:
     doc_recall: float | None
     missing_required_docs: tuple[str, ...]
     signals: TaskSignals
+    cached_tokens: int = 0
+    cache_hit_rate_pct: float = 0.0
+    actual_billed_cost_usd: Decimal = Decimal("0")
+    uncached_estimated_cost_usd: Decimal = Decimal("0")
+    guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -122,6 +142,13 @@ class RunDiagnosticsSummary:
     tasks_hit_max_turns: int
     tasks_premature_stop_zero_mutating: int
     per_task: tuple[TaskDiagnostic, ...]
+    total_cached_tokens: int = 0
+    cache_hit_rate_pct: float = 0.0
+    total_actual_billed_cost_usd: Decimal = Decimal("0")
+    total_uncached_estimated_cost_usd: Decimal = Decimal("0")
+    guard_triggers_total: int = 0
+    guard_triggers_recovered: int = 0
+    guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -186,10 +213,12 @@ def _collect_tool_calls(trace: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def extract_kb_retrieved_doc_ids(trace: Mapping[str, Any]) -> set[str]:
-    """Extract document IDs returned by KB_search tool responses in a trace."""
+    """Extract document IDs returned by KB_search and grep tool responses in a trace."""
     tool_calls = _collect_tool_calls(trace)
     kb_call_ids = {
-        str(tc["id"]) for tc in tool_calls if tc.get("name") == "KB_search" and tc.get("id")
+        str(tc["id"])
+        for tc in tool_calls
+        if tc.get("name") in RETRIEVAL_TOOL_NAMES and tc.get("id")
     }
     if not kb_call_ids:
         return set()
@@ -250,12 +279,30 @@ def analyze_task_trace(
         )
         or 0
     )
+    agent_cached = int(tokens.get("agent_cached", trace.get("agent_cached_tokens", 0)) or 0)
+    user_cached = int(tokens.get("user_cached", trace.get("user_cached_tokens", 0)) or 0)
+    cached_tokens = int(
+        tokens.get("total_cached", trace.get("total_cached_tokens", agent_cached + user_cached))
+        or 0
+    )
+    cache_hit_rate_pct = float(
+        trace.get(
+            "cache_hit_rate_pct",
+            compute_cache_hit_rate_pct(cached_tokens, agent_prompt + user_prompt),
+        )
+        or 0.0
+    )
     cost_usd = _extract_task_cost_usd(trace)
+    actual_billed_cost_usd = Decimal(str(trace.get("actual_billed_cost_usd", cost_usd) or cost_usd))
+    uncached_estimated_cost_usd = Decimal(
+        str(trace.get("uncached_estimated_cost_usd", cost_usd) or cost_usd)
+    )
 
     tool_calls = _collect_tool_calls(trace)
     tool_responses = _extract_tool_responses_by_id(trace)
 
     kb_search_calls = 0
+    grep_calls = 0
     duplicate_consecutive_kb_searches = 0
     direct_discoverable_tool_calls = 0
     un_unlocked_discoverable_calls = 0
@@ -277,6 +324,9 @@ def analyze_task_trace(
 
         if name in MUTATING_ACTION_TOOLS:
             mutating_tool_calls += 1
+
+        if name == "grep":
+            grep_calls += 1
 
         if name == "KB_search":
             kb_search_calls += 1
@@ -304,6 +354,12 @@ def analyze_task_trace(
     hit_max_turns = stopped_reason == "max_turns_reached" or "MAX_STEPS" in termination_reason
     premature_stop_zero_mutating_calls = (not passed) and (mutating_tool_calls == 0)
 
+    raw_triggers = [gt for gt in (trace.get("guard_triggers") or []) if isinstance(gt, Mapping)]
+    guard_triggers_by_type = dict(
+        sorted(Counter(str(gt.get("guard_type") or "") for gt in raw_triggers).items())
+    )
+    guard_triggers_recovered = sum(1 for gt in raw_triggers if bool(gt.get("recovered", False)))
+
     req_docs = [str(doc_id) for doc_id in (required_documents or ())]
     if req_docs:
         retrieved_docs = extract_kb_retrieved_doc_ids(trace)
@@ -324,6 +380,9 @@ def analyze_task_trace(
         hit_max_turns=hit_max_turns,
         mutating_tool_calls=mutating_tool_calls,
         premature_stop_zero_mutating_calls=premature_stop_zero_mutating_calls,
+        grep_calls=grep_calls,
+        guard_triggers_count=len(raw_triggers),
+        guard_triggers_recovered=guard_triggers_recovered,
     )
 
     return TaskDiagnostic(
@@ -347,6 +406,11 @@ def analyze_task_trace(
         doc_recall=doc_recall,
         missing_required_docs=missing_docs,
         signals=signals,
+        cached_tokens=cached_tokens,
+        cache_hit_rate_pct=cache_hit_rate_pct,
+        actual_billed_cost_usd=actual_billed_cost_usd,
+        uncached_estimated_cost_usd=uncached_estimated_cost_usd,
+        guard_triggers_by_type=guard_triggers_by_type,
     )
 
 
@@ -441,6 +505,19 @@ def analyze_run_dir(
     mean_doc_recall = (sum(recalls) / len(recalls)) if recalls else None
     micro_doc_recall = (total_ret_docs / total_req_docs) if total_req_docs > 0 else None
 
+    total_cached_tokens = sum(t.cached_tokens for t in per_task_list)
+    total_actual_billed_cost_usd = sum(
+        (t.actual_billed_cost_usd for t in per_task_list), Decimal("0")
+    )
+    total_uncached_estimated_cost_usd = sum(
+        (t.uncached_estimated_cost_usd for t in per_task_list), Decimal("0")
+    )
+    guard_counter: Counter[str] = Counter()
+    for t in per_task_list:
+        guard_counter.update(t.guard_triggers_by_type)
+    guard_triggers_total = sum(t.signals.guard_triggers_count for t in per_task_list)
+    guard_triggers_recovered = sum(t.signals.guard_triggers_recovered for t in per_task_list)
+
     return RunDiagnosticsSummary(
         run_id=str(manifest.get("run_id") or run_dir.name),
         role=str(manifest.get("role") or "candidate_eval"),
@@ -482,6 +559,15 @@ def analyze_run_dir(
             1 for t in per_task_list if t.signals.premature_stop_zero_mutating_calls
         ),
         per_task=tuple(per_task_list),
+        total_cached_tokens=total_cached_tokens,
+        cache_hit_rate_pct=compute_cache_hit_rate_pct(
+            total_cached_tokens, agent_prompt + user_prompt
+        ),
+        total_actual_billed_cost_usd=total_actual_billed_cost_usd,
+        total_uncached_estimated_cost_usd=total_uncached_estimated_cost_usd,
+        guard_triggers_total=guard_triggers_total,
+        guard_triggers_recovered=guard_triggers_recovered,
+        guard_triggers_by_type=dict(sorted(guard_counter.items())),
     )
 
 
@@ -529,8 +615,12 @@ def summary_to_dict(summary: RunDiagnosticsSummary) -> dict[str, Any]:
     data = asdict(summary)
     data["total_cost_usd"] = f"{summary.total_cost_usd:.6f}"
     data["mean_cost_usd"] = f"{summary.mean_cost_usd:.6f}"
+    data["total_actual_billed_cost_usd"] = f"{summary.total_actual_billed_cost_usd:.6f}"
+    data["total_uncached_estimated_cost_usd"] = f"{summary.total_uncached_estimated_cost_usd:.6f}"
     for task_entry, orig in zip(data["per_task"], summary.per_task, strict=True):
         task_entry["cost_usd"] = f"{orig.cost_usd:.6f}"
+        task_entry["actual_billed_cost_usd"] = f"{orig.actual_billed_cost_usd:.6f}"
+        task_entry["uncached_estimated_cost_usd"] = f"{orig.uncached_estimated_cost_usd:.6f}"
     return data
 
 

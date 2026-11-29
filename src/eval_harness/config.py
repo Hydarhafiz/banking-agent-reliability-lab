@@ -13,9 +13,10 @@ from typing import Any
 from dotenv import load_dotenv
 
 from agent_core.litellm_client import FORBIDDEN_MODEL_SLUGS
+from agent_core.types import AgentFeatureConfig
 from eval_harness.splits import EXECUTABLE_SPLITS, PROTECTED_SPLIT, HeldOutFirewallError
 
-SUPPORTED_RETRIEVAL_CONFIGS = frozenset({"bm25", "golden_retrieval"})
+SUPPORTED_RETRIEVAL_CONFIGS = frozenset({"bm25", "bm25_grep", "golden_retrieval"})
 ALLOWED_RUN_ROLES = frozenset({"candidate_eval", "diagnostic_oracle", "calibration"})
 
 
@@ -54,6 +55,7 @@ class RunConfig:
     fallback_pricing_per_1m_tokens: dict[str, ModelPricing]
     role: str = "candidate_eval"
     user_llm_args: dict[str, Any] = field(default_factory=dict)
+    agent_features: AgentFeatureConfig = field(default_factory=AgentFeatureConfig)
 
 
 def _validate_model_slug(slug: str, role: str) -> str:
@@ -173,6 +175,14 @@ def load_run_config(path: Path) -> RunConfig:
             completion_usd=Decimal(str(rates["completion_usd"])),
         )
 
+    raw_agent_features = raw.get("agent_features")
+    if raw_agent_features is None:
+        agent_features = AgentFeatureConfig()
+    elif isinstance(raw_agent_features, dict):
+        agent_features = AgentFeatureConfig.from_mapping(raw_agent_features)
+    else:
+        raise ValueError("agent_features must be a JSON object when provided.")
+
     return RunConfig(
         domain=domain,
         retrieval_config=retrieval_config,
@@ -192,6 +202,7 @@ def load_run_config(path: Path) -> RunConfig:
         fallback_pricing_per_1m_tokens=pricing,
         role=role,
         user_llm_args=user_llm_args,
+        agent_features=agent_features,
     )
 
 

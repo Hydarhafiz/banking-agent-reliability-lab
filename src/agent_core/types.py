@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 MessageRole = Literal["system", "user", "assistant", "tool"]
+
+DEFAULT_SEARCH_TOOL_NAMES: tuple[str, ...] = (
+    "KB_search",
+    "grep",
+    "KB_search_bm25",
+    "KB_search_dense",
+)
 
 
 @dataclass(frozen=True)
@@ -16,6 +24,7 @@ class ToolSpec:
     name: str
     description: str
     parameters: dict[str, Any]
+    mutates_state: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -49,7 +58,10 @@ class TokenUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    cached_tokens: int = 0
     cost_usd: Decimal = Decimal("0")
+    actual_billed_cost_usd: Decimal | None = None
+    uncached_estimated_cost_usd: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True)
@@ -76,6 +88,90 @@ class LLMClient(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class AgentFeatureConfig:
+    """Domain-agnostic feature flags controlling prompt grounding and harness guardrails."""
+
+    tool_protocol_grounding: bool = False
+    unknown_tool_recovery: bool = False
+    un_unlocked_tool_guard: bool = False
+    duplicate_mutating_guard: bool = False
+    duplicate_search_blocker: bool = False
+    consecutive_search_cap: int = 0
+    unlock_tool_name: str = "unlock_discoverable_agent_tool"
+    call_tool_name: str = "call_discoverable_agent_tool"
+    discoverable_tool_arg: str = "agent_tool_name"
+    search_tool_names: tuple[str, ...] = DEFAULT_SEARCH_TOOL_NAMES
+
+    def __post_init__(self) -> None:
+        if self.consecutive_search_cap < 0:
+            raise ValueError(
+                f"consecutive_search_cap must be non-negative, got {self.consecutive_search_cap}"
+            )
+
+    @property
+    def has_any_guardrail(self) -> bool:
+        return any(
+            (
+                self.unknown_tool_recovery,
+                self.un_unlocked_tool_guard,
+                self.duplicate_mutating_guard,
+                self.duplicate_search_blocker,
+                self.consecutive_search_cap > 0,
+            )
+        )
+
+    @classmethod
+    def from_mapping(cls, raw: Mapping[str, Any] | None) -> AgentFeatureConfig:
+        """Build an AgentFeatureConfig from a JSON-like mapping with defaults."""
+        if not raw:
+            return cls()
+        raw_search_names = raw.get("search_tool_names")
+        search_tool_names = (
+            tuple(str(name) for name in raw_search_names)
+            if raw_search_names is not None
+            else DEFAULT_SEARCH_TOOL_NAMES
+        )
+        return cls(
+            tool_protocol_grounding=bool(raw.get("tool_protocol_grounding", False)),
+            unknown_tool_recovery=bool(raw.get("unknown_tool_recovery", False)),
+            un_unlocked_tool_guard=bool(raw.get("un_unlocked_tool_guard", False)),
+            duplicate_mutating_guard=bool(raw.get("duplicate_mutating_guard", False)),
+            duplicate_search_blocker=bool(raw.get("duplicate_search_blocker", False)),
+            consecutive_search_cap=int(raw.get("consecutive_search_cap", 0) or 0),
+            unlock_tool_name=str(raw.get("unlock_tool_name", "unlock_discoverable_agent_tool")),
+            call_tool_name=str(raw.get("call_tool_name", "call_discoverable_agent_tool")),
+            discoverable_tool_arg=str(raw.get("discoverable_tool_arg", "agent_tool_name")),
+            search_tool_names=search_tool_names,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize feature configuration to a plain JSON-friendly dict."""
+        return {
+            "tool_protocol_grounding": self.tool_protocol_grounding,
+            "unknown_tool_recovery": self.unknown_tool_recovery,
+            "un_unlocked_tool_guard": self.un_unlocked_tool_guard,
+            "duplicate_mutating_guard": self.duplicate_mutating_guard,
+            "duplicate_search_blocker": self.duplicate_search_blocker,
+            "consecutive_search_cap": self.consecutive_search_cap,
+            "unlock_tool_name": self.unlock_tool_name,
+            "call_tool_name": self.call_tool_name,
+            "discoverable_tool_arg": self.discoverable_tool_arg,
+            "search_tool_names": list(self.search_tool_names),
+        }
+
+
+@dataclass
+class GuardTrigger:
+    """Recorded domain-agnostic guardrail intervention and recovery outcome."""
+
+    turn: int
+    guard_type: str
+    tool_name: str
+    detail: str
+    recovered: bool = False
+
+
 @dataclass
 class AgentState:
     """Mutable per-conversation state tracked by BaselineBankingAgent."""
@@ -85,6 +181,17 @@ class AgentState:
     tool_calls_made: list[ToolCall] = field(default_factory=list)
     total_prompt_tokens: int = 0
     total_completion_tokens: int = 0
+    total_cached_tokens: int = 0
     total_cost_usd: Decimal = Decimal("0")
+    total_actual_billed_cost_usd: Decimal = Decimal("0")
+    total_uncached_estimated_cost_usd: Decimal = Decimal("0")
+    actual_cost_missing_turns: int = 0
     total_latency_ms: float = 0.0
     stopped_reason: str | None = None
+    unlocked_discoverable_tools: set[str] = field(default_factory=set)
+    pending_tool_calls: dict[str, ToolCall] = field(default_factory=dict)
+    last_executed_mutating_call: tuple[str, str] | None = None
+    seen_search_keys: set[tuple[str, str]] = field(default_factory=set)
+    consecutive_search_turns: int = 0
+    guard_triggers: list[GuardTrigger] = field(default_factory=list)
+    pending_recovery_indices: list[int] = field(default_factory=list)

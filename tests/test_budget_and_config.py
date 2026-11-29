@@ -160,3 +160,37 @@ def test_openrouter_model_check_parses_pricing_and_candidates() -> None:
     missing = infos["openrouter/qwen/missing-model"]
     assert missing.available is False
     assert "qwen/qwen3.7-flash" in missing.matching_candidates
+
+
+def test_committed_m2_ablation_configs_validate_control_variables_and_isolation() -> None:
+    b1 = load_run_config(Path("configs/m2_dev_b1_tool_guard.json"))
+    b2 = load_run_config(Path("configs/m2_dev_b2_search_breaker.json"))
+    b3 = load_run_config(Path("configs/m2_dev_b3_bm25_grep.json"))
+
+    for cfg in (b1, b2, b3):
+        assert cfg.split == "dev"
+        assert cfg.num_trials == 1
+        assert cfg.seed == 42
+        assert cfg.max_turns == 20
+        assert cfg.agent_llm == "openrouter/qwen/qwen3.7-flash"
+        assert cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
+        assert cfg.user_llm_args == {"temperature": 0.0}
+        assert cfg.budget.max_run_cost_usd == Decimal("2.00")
+
+    assert b1.retrieval_config == "bm25"
+    assert b1.agent_features.tool_protocol_grounding is True
+    assert b1.agent_features.unknown_tool_recovery is True
+    assert b1.agent_features.un_unlocked_tool_guard is True
+    assert b1.agent_features.duplicate_mutating_guard is True
+    assert b1.agent_features.duplicate_search_blocker is False
+    assert b1.agent_features.consecutive_search_cap == 0
+
+    assert b2.retrieval_config == "bm25"
+    assert b2.agent_features.tool_protocol_grounding is False
+    assert b2.agent_features.unknown_tool_recovery is False
+    assert b2.agent_features.duplicate_search_blocker is True
+    assert b2.agent_features.consecutive_search_cap == 4
+
+    assert b3.retrieval_config == "bm25_grep"
+    assert b3.agent_features.tool_protocol_grounding is False
+    assert b3.agent_features.has_any_guardrail is False

@@ -15,6 +15,13 @@ def _quantize_usd(amount: Decimal) -> float:
     return float(amount.quantize(Decimal("0.000001")))
 
 
+def compute_cache_hit_rate_pct(cached_tokens: int, prompt_tokens: int) -> float:
+    """Compute prompt cache hit rate percentage rounded to two decimal places."""
+    if prompt_tokens <= 0 or cached_tokens <= 0:
+        return 0.0
+    return round((cached_tokens / prompt_tokens) * 100.0, 2)
+
+
 def _atomic_write_json(path: Path, payload: Any) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
@@ -37,6 +44,17 @@ class ToolCallRecord:
 
 
 @dataclass(frozen=True)
+class GuardTriggerRecord:
+    """Serialized guardrail intervention record captured during a task run."""
+
+    turn: int
+    guard_type: str
+    tool_name: str
+    detail: str
+    recovered: bool = False
+
+
+@dataclass(frozen=True)
 class TaskTraceRecord:
     """Per-task summary metrics included in the run manifest."""
 
@@ -56,6 +74,13 @@ class TaskTraceRecord:
     total_tokens: int
     estimated_cost_usd: float
     error: str | None = None
+    agent_cached_tokens: int = 0
+    user_cached_tokens: int = 0
+    total_cached_tokens: int = 0
+    cache_hit_rate_pct: float = 0.0
+    actual_billed_cost_usd: float = 0.0
+    uncached_estimated_cost_usd: float = 0.0
+    guard_triggers: list[GuardTriggerRecord] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -88,6 +113,15 @@ class RunManifest:
     role: str = "candidate_eval"
     user_llm_args: dict[str, Any] = field(default_factory=dict)
     tasks_scheduled: int = 0
+    agent_features: dict[str, Any] = field(default_factory=dict)
+    total_prompt_tokens: int = 0
+    total_cached_tokens: int = 0
+    cache_hit_rate_pct: float = 0.0
+    total_actual_billed_cost_usd: float = 0.0
+    total_uncached_estimated_cost_usd: float = 0.0
+    guard_triggers_total: int = 0
+    guard_triggers_recovered: int = 0
+    guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
 
 
 def build_decimal_cost_float(amount: Decimal) -> float:
@@ -122,6 +156,15 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
     user_completion = int(
         tokens.get("user_completion", trace_payload.get("user_completion_tokens", 0)) or 0
     )
+    agent_cached = int(tokens.get("agent_cached", trace_payload.get("agent_cached_tokens", 0)) or 0)
+    user_cached = int(tokens.get("user_cached", trace_payload.get("user_cached_tokens", 0)) or 0)
+    total_cached = int(
+        tokens.get(
+            "total_cached",
+            trace_payload.get("total_cached_tokens", agent_cached + user_cached),
+        )
+        or 0
+    )
     total_tokens = int(
         tokens.get(
             "total",
@@ -132,6 +175,21 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
         )
         or 0
     )
+    cache_hit_rate = float(
+        trace_payload.get(
+            "cache_hit_rate_pct",
+            compute_cache_hit_rate_pct(total_cached, agent_prompt + user_prompt),
+        )
+        or 0.0
+    )
+
+    estimated_cost = float(trace_payload.get("estimated_cost_usd", 0.0))
+    actual_billed = float(
+        trace_payload.get("actual_billed_cost_usd", estimated_cost) or estimated_cost
+    )
+    uncached_estimated = float(
+        trace_payload.get("uncached_estimated_cost_usd", estimated_cost) or estimated_cost
+    )
 
     tool_calls = [
         ToolCallRecord(
@@ -141,6 +199,18 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
             turn=tc.get("turn"),
         )
         for tc in (trace_payload.get("tool_calls") or [])
+    ]
+
+    guard_triggers = [
+        GuardTriggerRecord(
+            turn=int(gt.get("turn", 0)),
+            guard_type=str(gt.get("guard_type", "")),
+            tool_name=str(gt.get("tool_name", "")),
+            detail=str(gt.get("detail", "")),
+            recovered=bool(gt.get("recovered", False)),
+        )
+        for gt in (trace_payload.get("guard_triggers") or [])
+        if isinstance(gt, Mapping)
     ]
 
     reward_breakdown = {
@@ -162,8 +232,15 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
         user_prompt_tokens=user_prompt,
         user_completion_tokens=user_completion,
         total_tokens=total_tokens,
-        estimated_cost_usd=float(trace_payload.get("estimated_cost_usd", 0.0)),
+        estimated_cost_usd=estimated_cost,
         error=trace_payload.get("error"),
+        agent_cached_tokens=agent_cached,
+        user_cached_tokens=user_cached,
+        total_cached_tokens=total_cached,
+        cache_hit_rate_pct=cache_hit_rate,
+        actual_billed_cost_usd=actual_billed,
+        uncached_estimated_cost_usd=uncached_estimated,
+        guard_triggers=guard_triggers,
     )
 
 

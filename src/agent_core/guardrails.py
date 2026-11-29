@@ -1,0 +1,288 @@
+"""Domain-agnostic tool protocol and search-loop guardrails for agent_core."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from agent_core.types import (
+    AgentFeatureConfig,
+    AgentMessage,
+    AgentState,
+    GuardTrigger,
+    ToolCall,
+    ToolSpec,
+)
+
+_READ_ONLY_NAME_PREFIXES = (
+    "get_",
+    "list_",
+    "search",
+    "find_",
+    "read_",
+    "query_",
+    "grep",
+    "kb_search",
+)
+
+
+@dataclass(frozen=True)
+class BlockedToolResult:
+    """Synthetic tool error/recovery payload produced when a guardrail blocks a call."""
+
+    tool_call: ToolCall
+    message: str
+    trigger: GuardTrigger
+
+
+def canonicalize_value(value: Any) -> Any:
+    """Recursively normalize dicts, lists, and JSON-encoded strings for comparison."""
+    if isinstance(value, Mapping):
+        return {
+            str(k): canonicalize_value(v)
+            for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
+        }
+    if isinstance(value, (list, tuple)):
+        return [canonicalize_value(item) for item in value]
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.startswith(("{", "[")) and stripped.endswith(("}", "]")):
+            try:
+                parsed = json.loads(stripped)
+                return canonicalize_value(parsed)
+            except json.JSONDecodeError:
+                return stripped
+        return value
+    return value
+
+
+def canonical_call_key(tool_name: str, arguments: Mapping[str, Any]) -> tuple[str, str]:
+    """Return a deterministic (tool_name, canonical_json_args) identity key."""
+    normalized = canonicalize_value(dict(arguments))
+    return tool_name, json.dumps(normalized, sort_keys=True, ensure_ascii=True)
+
+
+def normalize_search_query(tool_name: str, arguments: Mapping[str, Any]) -> tuple[str, str]:
+    """Normalize a search query for exact/near-duplicate search detection."""
+    raw_query = ""
+    for key in ("query", "pattern", "q", "search_query"):
+        if key in arguments and arguments[key] is not None:
+            raw_query = str(arguments[key])
+            break
+    if not raw_query and arguments:
+        raw_query = json.dumps(canonicalize_value(dict(arguments)), sort_keys=True)
+
+    collapsed = " ".join(raw_query.strip().lower().split())
+    if tool_name == "grep":
+        return tool_name, collapsed
+
+    tokens = sorted(set(re.findall(r"[a-z0-9_]+", collapsed)))
+    if tokens:
+        return tool_name, " ".join(tokens)
+    return tool_name, collapsed
+
+
+def is_mutating_tool(tool_name: str, tool_specs: Mapping[str, ToolSpec]) -> bool:
+    """Determine whether a tool is non-read/mutating using ToolSpec metadata or generic prefixes."""
+    spec = tool_specs.get(tool_name)
+    if spec is not None and spec.mutates_state is not None:
+        return spec.mutates_state
+    lowered = tool_name.strip().lower()
+    return not lowered.startswith(_READ_ONLY_NAME_PREFIXES)
+
+
+def _format_unknown_tool_message(
+    tool_name: str,
+    active_tool_names: set[str],
+    features: AgentFeatureConfig,
+) -> str:
+    available = ", ".join(sorted(active_tool_names))
+    if (
+        features.unlock_tool_name in active_tool_names
+        and features.call_tool_name in active_tool_names
+    ):
+        return (
+            f"Error: '{tool_name}' is not a direct tool in your active tool schema "
+            f"(available direct tools: {available}). "
+            f"If '{tool_name}' came from a retrieved knowledge document, unlock it first with "
+            f"`{features.unlock_tool_name}({features.discoverable_tool_arg}='{tool_name}')`, "
+            f"read the returned parameter schema, and then invoke it via "
+            f"`{features.call_tool_name}`."
+        )
+    return f"Error: '{tool_name}' is not in your active tool schema. Available tools: {available}."
+
+
+def evaluate_tool_calls(
+    tool_calls: Sequence[ToolCall],
+    *,
+    state: AgentState,
+    tool_specs: Mapping[str, ToolSpec],
+    features: AgentFeatureConfig,
+) -> tuple[list[ToolCall], list[BlockedToolResult]]:
+    """Evaluate a turn's tool calls against enabled domain-agnostic guardrails."""
+    active_tool_names = set(tool_specs.keys())
+    search_tool_names = set(features.search_tool_names)
+    allowed: list[ToolCall] = []
+    blocked: list[BlockedToolResult] = []
+
+    batch_search_keys: set[tuple[str, str]] = set()
+    batch_mutating_key = state.last_executed_mutating_call
+
+    is_search_only_turn = bool(tool_calls) and all(
+        tc.name in search_tool_names for tc in tool_calls
+    )
+    search_cap_triggered = (
+        features.consecutive_search_cap > 0
+        and is_search_only_turn
+        and state.consecutive_search_turns >= features.consecutive_search_cap
+    )
+
+    for tc in tool_calls:
+        if features.unknown_tool_recovery and tc.name not in active_tool_names:
+            msg = _format_unknown_tool_message(tc.name, active_tool_names, features)
+            blocked.append(
+                BlockedToolResult(
+                    tool_call=tc,
+                    message=msg,
+                    trigger=GuardTrigger(
+                        turn=state.turn_count,
+                        guard_type="direct_unknown_tool",
+                        tool_name=tc.name,
+                        detail=tc.name,
+                    ),
+                )
+            )
+            continue
+
+        if features.un_unlocked_tool_guard and tc.name == features.call_tool_name:
+            target = str(tc.arguments.get(features.discoverable_tool_arg) or "").strip()
+            if target and target not in state.unlocked_discoverable_tools:
+                msg = (
+                    f"Error: Discoverable tool '{target}' has not been unlocked yet. "
+                    f"Call `{features.unlock_tool_name}` with "
+                    f"`{features.discoverable_tool_arg}='{target}'` first to inspect its "
+                    f"parameters before calling `{features.call_tool_name}`."
+                )
+                blocked.append(
+                    BlockedToolResult(
+                        tool_call=tc,
+                        message=msg,
+                        trigger=GuardTrigger(
+                            turn=state.turn_count,
+                            guard_type="un_unlocked_discoverable_tool",
+                            tool_name=tc.name,
+                            detail=target,
+                        ),
+                    )
+                )
+                continue
+
+        if features.duplicate_mutating_guard and is_mutating_tool(tc.name, tool_specs):
+            call_key = canonical_call_key(tc.name, tc.arguments)
+            if batch_mutating_key is not None and call_key == batch_mutating_key:
+                msg = (
+                    f"Duplicate action blocked: `{tc.name}` with identical arguments already "
+                    f"executed in this step sequence. Do not repeat the same non-read call; "
+                    f"proceed to the next required step or respond to the user."
+                )
+                blocked.append(
+                    BlockedToolResult(
+                        tool_call=tc,
+                        message=msg,
+                        trigger=GuardTrigger(
+                            turn=state.turn_count,
+                            guard_type="duplicate_mutating_call",
+                            tool_name=tc.name,
+                            detail=call_key[1],
+                        ),
+                    )
+                )
+                continue
+            batch_mutating_key = call_key
+
+        if features.duplicate_search_blocker and tc.name in search_tool_names:
+            search_key = normalize_search_query(tc.name, tc.arguments)
+            if search_key in state.seen_search_keys or search_key in batch_search_keys:
+                msg = (
+                    "You already ran this search—review the retrieved results already in context, "
+                    "try different keywords, or proceed with tool execution."
+                )
+                blocked.append(
+                    BlockedToolResult(
+                        tool_call=tc,
+                        message=msg,
+                        trigger=GuardTrigger(
+                            turn=state.turn_count,
+                            guard_type="duplicate_search",
+                            tool_name=tc.name,
+                            detail=search_key[1],
+                        ),
+                    )
+                )
+                continue
+            batch_search_keys.add(search_key)
+
+        if search_cap_triggered:
+            msg = (
+                f"Search-loop limit reached: you have made {state.consecutive_search_turns} "
+                f"consecutive search-only turns with no read tool, action tool, or customer reply. "
+                f"Review the documents already retrieved in context, read live records or execute "
+                f"the next required action, or respond to the customer. If you still need a "
+                f"search later, use narrower specific terms after making progress."
+            )
+            search_key = normalize_search_query(tc.name, tc.arguments)
+            blocked.append(
+                BlockedToolResult(
+                    tool_call=tc,
+                    message=msg,
+                    trigger=GuardTrigger(
+                        turn=state.turn_count,
+                        guard_type="consecutive_search_cap",
+                        tool_name=tc.name,
+                        detail=f"consecutive_turns={state.consecutive_search_turns};query={search_key[1]}",
+                    ),
+                )
+            )
+            continue
+
+        allowed.append(tc)
+
+    return allowed, blocked
+
+
+def apply_incoming_messages(
+    incoming_list: Sequence[AgentMessage],
+    state: AgentState,
+    *,
+    tool_specs: Mapping[str, ToolSpec],
+    features: AgentFeatureConfig,
+) -> None:
+    """Update session tracking state from incoming user and tool messages."""
+    for msg in incoming_list:
+        if msg.role == "user":
+            state.consecutive_search_turns = 0
+            state.last_executed_mutating_call = None
+            continue
+
+        if msg.role != "tool" or not msg.tool_call_id:
+            continue
+
+        tc = state.pending_tool_calls.pop(msg.tool_call_id, None)
+        if tc is None:
+            continue
+
+        resp_text = (msg.content or "").lstrip()
+        is_error = resp_text.startswith("Error:")
+        if is_error:
+            continue
+
+        if tc.name == features.unlock_tool_name:
+            target = str(tc.arguments.get(features.discoverable_tool_arg) or "").strip()
+            if target:
+                state.unlocked_discoverable_tools.add(target)
+
+        if is_mutating_tool(tc.name, tool_specs):
+            state.last_executed_mutating_call = canonical_call_key(tc.name, tc.arguments)

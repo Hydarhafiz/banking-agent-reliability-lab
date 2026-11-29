@@ -28,6 +28,7 @@ from eval_harness.manifest import (
 from eval_harness.openrouter import ModelInfo
 from eval_harness.runner import (
     TaskExecutionResult,
+    _extract_user_usage_and_cost,
     _run_eval_batch,
     select_execution_task_ids,
 )
@@ -480,3 +481,132 @@ def test_resumable_runner_skips_completed_retries_errors_and_enforces_firewall(
     assert manifest_2.tasks_scheduled == 2
     assert manifest_2.total_estimated_cost_usd == pytest.approx(0.0035)
     assert manifest_2.user_llm_args == {"temperature": 0.0}
+
+
+def test_user_usage_extraction_captures_openrouter_cost_and_cached_tokens() -> None:
+    from tau2.data_model.message import UserMessage
+
+    msgs = [
+        UserMessage(
+            role="user",
+            content="Hi",
+            cost=0.0,
+            usage={"prompt_tokens": 1000, "completion_tokens": 50},
+            raw_data={
+                "usage": {
+                    "prompt_tokens": 1000,
+                    "completion_tokens": 50,
+                    "cost": 0.000180,
+                    "prompt_tokens_details": {"cached_tokens": 750},
+                }
+            },
+        ),
+        UserMessage(
+            role="user",
+            content="Thanks",
+            cost=0.0,
+            usage={"prompt_tokens": 500, "completion_tokens": 25},
+            raw_data=None,
+        ),
+    ]
+    summary = _extract_user_usage_and_cost(
+        msgs,
+        user_prompt_rate=Decimal("0.40"),
+        user_completion_rate=Decimal("1.60"),
+    )
+    assert summary.prompt_tokens == 1500
+    assert summary.completion_tokens == 75
+    assert summary.cached_tokens == 750
+    # Turn 1 uses OpenRouter usage.cost (0.000180); Turn 2 falls back to list price:
+    # 500*0.40/1e6 + 25*1.60/1e6 = 0.000200 + 0.000040 = 0.000240
+    assert summary.actual_billed_cost_usd == Decimal("0.000420")
+    # Uncached upper bound across both turns: 1500*0.40/1e6 + 75*1.60/1e6 = 0.000720
+    assert summary.uncached_estimated_cost_usd == Decimal("0.000720")
+
+
+def test_diagnostics_counts_bm25_grep_doc_recall_and_guard_triggers(tmp_path: Path) -> None:
+    tasks_dir = tmp_path / "tasks"
+    tasks_dir.mkdir()
+    (tasks_dir / "task_010.json").write_text(
+        json.dumps({"id": "task_010", "required_documents": ["doc_kb", "doc_grep"]}),
+        encoding="utf-8",
+    )
+
+    trace_010 = _make_trace(
+        "task_010",
+        passed=True,
+        latency_ms=800.0,
+        tool_calls=[
+            {"id": "k1", "name": "KB_search", "arguments": {"query": "fee"}, "turn": 1},
+            {"id": "g1", "name": "grep", "arguments": {"pattern": "special_code"}, "turn": 2},
+        ],
+        messages=[
+            {
+                "role": "tool",
+                "id": "k1",
+                "content": "1. KB Doc\n   ID: doc_kb\n   Score: 1.0\n   Content: ok",
+            },
+            {
+                "role": "tool",
+                "id": "g1",
+                "content": "1. Grep Doc\n   ID: doc_grep\n   Score: 2.0000\n   Content: hit",
+            },
+        ],
+    )
+    trace_010["tokens"]["agent_cached"] = 700
+    trace_010["tokens"]["user_cached"] = 200
+    trace_010["tokens"]["total_cached"] = 900
+    trace_010["cache_hit_rate_pct"] = 64.29
+    trace_010["actual_billed_cost_usd"] = 0.0009
+    trace_010["uncached_estimated_cost_usd"] = 0.0015
+    trace_010["guard_triggers"] = [
+        {
+            "turn": 1,
+            "guard_type": "direct_unknown_tool",
+            "tool_name": "foo_1234",
+            "detail": "foo_1234",
+            "recovered": True,
+        }
+    ]
+
+    run_dir = tmp_path / "bm25_grep_run"
+    write_task_trace(run_dir, "task_010", trace_010)
+    manifest = RunManifest(
+        schema_version="1.0",
+        run_id="bm25_grep_run",
+        created_at_utc="2026-11-29T00:00:00Z",
+        git_commit="abc",
+        tau2_version="1.0.1",
+        tau2_commit="def",
+        domain="banking_knowledge",
+        retrieval_config="bm25_grep",
+        split="dev",
+        seed=42,
+        num_trials=1,
+        agent_llm="openrouter/qwen/qwen3.7-flash",
+        user_llm="openrouter/openai/gpt-4.1-mini",
+        max_turns=20,
+        max_run_cost_usd=2.0,
+        project_cost_ceiling_usd=20.0,
+        task_ids=["task_010"],
+        tasks_completed=1,
+        tasks_passed=1,
+        total_tokens=1580,
+        total_estimated_cost_usd=0.0009,
+        budget_exceeded=False,
+        results=[],
+    )
+    write_manifest(run_dir, manifest)
+
+    summary = analyze_run_dir(run_dir, tasks_dir=tasks_dir)
+    assert summary.mean_doc_recall == pytest.approx(1.0)
+    assert summary.micro_doc_recall == pytest.approx(1.0)
+    assert summary.tasks_with_direct_discoverable_call == 0
+    assert summary.per_task[0].signals.grep_calls == 1
+    assert summary.guard_triggers_total == 1
+    assert summary.guard_triggers_recovered == 1
+    assert summary.guard_triggers_by_type == {"direct_unknown_tool": 1}
+    assert summary.total_cached_tokens == 900
+    assert summary.cache_hit_rate_pct == pytest.approx(64.29)
+    assert summary.total_actual_billed_cost_usd == Decimal("0.0009")
+    assert summary.total_uncached_estimated_cost_usd == Decimal("0.0015")

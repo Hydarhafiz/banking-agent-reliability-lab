@@ -36,10 +36,14 @@ def tau2_tool_to_spec(tool: Tool) -> ToolSpec:
     """Convert a tau2 Tool into a provider-agnostic ToolSpec."""
     schema = tool.openai_schema
     fn = schema["function"]
+    underlying_func = getattr(tool, "_func", None)
+    raw_mutates = getattr(underlying_func, "__mutates_state__", None)
+    mutates_state = bool(raw_mutates) if raw_mutates is not None else None
     return ToolSpec(
         name=str(fn["name"]),
         description=str(fn.get("description") or fn["name"]),
         parameters=dict(fn.get("parameters") or {"type": "object", "properties": {}}),
+        mutates_state=mutates_state,
     )
 
 

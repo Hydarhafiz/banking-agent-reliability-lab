@@ -27,7 +27,7 @@
 
 ### `M2-2`: Cached Cost Accounting, Modular Guardrails & Isolated Ablation Configs
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
 - **Scope:**
   1. **Cached Cost Accounting:** Capture OpenRouter `usage.cost` and `cached_tokens` (`prompt_tokens_details.cached_tokens`) across agent and user simulator calls, logging both `actual_billed_cost_usd` (OpenRouter truth with safe list-price fallback) and `uncached_estimated_cost_usd` (list-price upper bound), plus `cache_hit_rate_pct` in traces, manifests, and `diagnostics.py`.

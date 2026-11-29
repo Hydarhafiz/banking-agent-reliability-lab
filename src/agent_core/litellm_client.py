@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import time
-from decimal import Decimal
+from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import litellm
@@ -35,6 +36,121 @@ def compute_token_cost_usd(
     prompt_cost = (Decimal(prompt_tokens) * prompt_rate) / ONE_MILLION
     completion_cost = (Decimal(completion_tokens) * completion_rate) / ONE_MILLION
     return prompt_cost + completion_cost
+
+
+def _get_field(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, Mapping):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _to_non_negative_decimal(raw_value: Any) -> Decimal | None:
+    if raw_value is None or raw_value == "":
+        return None
+    try:
+        parsed = Decimal(str(raw_value))
+    except (InvalidOperation, ValueError):
+        return None
+    if parsed < Decimal("0"):
+        return None
+    return parsed
+
+
+def extract_cached_tokens(usage_obj: Any) -> int:
+    """Extract cached prompt tokens from OpenRouter/OpenAI usage payloads."""
+    details = _get_field(usage_obj, "prompt_tokens_details")
+    cached = _get_field(details, "cached_tokens")
+    if cached is None:
+        cached = _get_field(usage_obj, "cached_tokens")
+    if cached is None:
+        cached = _get_field(usage_obj, "cache_read_input_tokens")
+    try:
+        return max(0, int(cached or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def extract_openrouter_billed_cost(response: Any, usage_obj: Any) -> Decimal | None:
+    """Extract OpenRouter's reported actual billed USD cost when present."""
+    usage_cost = _to_non_negative_decimal(_get_field(usage_obj, "cost"))
+    if usage_cost is not None:
+        return usage_cost
+
+    hidden_params = getattr(response, "_hidden_params", None)
+    if isinstance(hidden_params, Mapping):
+        hidden_cost = _to_non_negative_decimal(
+            hidden_params.get("llm_provider-x-litellm-response-cost")
+        )
+        if hidden_cost is not None:
+            return hidden_cost
+        additional_headers = hidden_params.get("additional_headers")
+        if isinstance(additional_headers, Mapping):
+            header_cost = _to_non_negative_decimal(
+                additional_headers.get("llm_provider-x-litellm-response-cost")
+            )
+            if header_cost is not None:
+                return header_cost
+
+    return None
+
+
+def extract_usage_metrics(
+    response: Any,
+    *,
+    prompt_price_per_1m: Decimal | None = None,
+    completion_price_per_1m: Decimal | None = None,
+) -> TokenUsage:
+    """Extract token counts, cached tokens, actual billed cost, and list-price upper bound."""
+    usage_obj = _get_field(response, "usage")
+    prompt_tokens = int(_get_field(usage_obj, "prompt_tokens", 0) or 0)
+    completion_tokens = int(_get_field(usage_obj, "completion_tokens", 0) or 0)
+    total_tokens = int(
+        _get_field(usage_obj, "total_tokens", prompt_tokens + completion_tokens)
+        or (prompt_tokens + completion_tokens)
+    )
+    cached_tokens = extract_cached_tokens(usage_obj)
+    uncached_estimated = compute_token_cost_usd(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        prompt_price_per_1m=prompt_price_per_1m,
+        completion_price_per_1m=completion_price_per_1m,
+    )
+    actual_billed = extract_openrouter_billed_cost(response, usage_obj)
+
+    if actual_billed is not None:
+        resolved_cost = actual_billed
+    else:
+        resolved_cost = _fallback_litellm_or_list_cost(
+            response=response,
+            uncached_estimated=uncached_estimated,
+        )
+
+    return TokenUsage(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=total_tokens,
+        cached_tokens=cached_tokens,
+        cost_usd=resolved_cost,
+        actual_billed_cost_usd=actual_billed,
+        uncached_estimated_cost_usd=uncached_estimated,
+    )
+
+
+def _fallback_litellm_or_list_cost(
+    *,
+    response: Any,
+    uncached_estimated: Decimal,
+) -> Decimal:
+    try:
+        litellm_cost = litellm.completion_cost(completion_response=response)
+        parsed = _to_non_negative_decimal(litellm_cost)
+        if parsed is not None and parsed > Decimal("0"):
+            return parsed
+    except Exception:
+        pass
+    return uncached_estimated
 
 
 def _parse_tool_arguments(raw_args: Any) -> dict[str, Any]:
@@ -161,47 +277,17 @@ class LiteLLMClient:
             for idx, tc in enumerate(raw_tool_calls)
         )
 
-        usage_obj = getattr(response, "usage", None)
-        prompt_tokens = int(getattr(usage_obj, "prompt_tokens", 0) or 0)
-        completion_tokens = int(getattr(usage_obj, "completion_tokens", 0) or 0)
-        total_tokens = int(
-            getattr(usage_obj, "total_tokens", prompt_tokens + completion_tokens)
-            or (prompt_tokens + completion_tokens)
+        usage = extract_usage_metrics(
+            response,
+            prompt_price_per_1m=self.prompt_price_per_1m,
+            completion_price_per_1m=self.completion_price_per_1m,
         )
-
-        cost_usd = self._resolve_cost_usd(response, prompt_tokens, completion_tokens)
 
         return LLMResponse(
             content=content,
             tool_calls=tool_calls,
-            usage=TokenUsage(
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
-                cost_usd=cost_usd,
-            ),
+            usage=usage,
             latency_ms=latency_ms,
             model=self.model,
             finish_reason=getattr(choice, "finish_reason", None),
-        )
-
-    def _resolve_cost_usd(
-        self,
-        response: Any,
-        prompt_tokens: int,
-        completion_tokens: int,
-    ) -> Decimal:
-        # Prefer explicit OpenRouter/LiteLLM reported positive cost when available.
-        try:
-            litellm_cost = litellm.completion_cost(completion_response=response)
-            if litellm_cost is not None and litellm_cost > 0:
-                return Decimal(str(litellm_cost))
-        except Exception:
-            pass
-
-        return compute_token_cost_usd(
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            prompt_price_per_1m=self.prompt_price_per_1m,
-            completion_price_per_1m=self.completion_price_per_1m,
         )

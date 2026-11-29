@@ -9,7 +9,8 @@ import json
 import os
 import subprocess
 import time
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -18,7 +19,12 @@ from typing import Any
 import litellm
 
 from agent_core.baseline_agent import BaselineBankingAgent
-from agent_core.litellm_client import LiteLLMClient, compute_token_cost_usd
+from agent_core.litellm_client import (
+    LiteLLMClient,
+    compute_token_cost_usd,
+    extract_cached_tokens,
+    extract_openrouter_billed_cost,
+)
 from eval_harness.budget import BudgetExceededError, BudgetGuard
 from eval_harness.config import (
     ModelPricing,
@@ -28,10 +34,12 @@ from eval_harness.config import (
     load_run_config,
 )
 from eval_harness.manifest import (
+    GuardTriggerRecord,
     RunManifest,
     TaskTraceRecord,
     ToolCallRecord,
     build_decimal_cost_float,
+    compute_cache_hit_rate_pct,
     load_completed_task_traces,
     trace_payload_to_record,
     write_manifest,
@@ -112,16 +120,29 @@ def _resolve_pricing(
     return prompt_rate, completion_rate
 
 
+@dataclass(frozen=True)
+class ParticipantUsageSummary:
+    """Aggregated token, cache, and cost metrics for one simulation participant."""
+
+    prompt_tokens: int
+    completion_tokens: int
+    cached_tokens: int
+    actual_billed_cost_usd: Decimal
+    uncached_estimated_cost_usd: Decimal
+
+
 def _extract_user_usage_and_cost(
     messages: list[Any],
     user_prompt_rate: Decimal | None,
     user_completion_rate: Decimal | None,
-) -> tuple[int, int, Decimal]:
+) -> ParticipantUsageSummary:
     from tau2.data_model.message import UserMessage
 
     prompt_tokens = 0
     completion_tokens = 0
-    total_cost = Decimal("0")
+    cached_tokens = 0
+    actual_billed_cost = Decimal("0")
+    uncached_estimated_cost = Decimal("0")
 
     for msg in messages:
         if not isinstance(msg, UserMessage):
@@ -132,17 +153,33 @@ def _extract_user_usage_and_cost(
         prompt_tokens += p_tok
         completion_tokens += c_tok
 
-        if msg.cost is not None and msg.cost > 0:
-            total_cost += Decimal(str(msg.cost))
-        elif p_tok > 0 or c_tok > 0:
-            total_cost += compute_token_cost_usd(
-                prompt_tokens=p_tok,
-                completion_tokens=c_tok,
-                prompt_price_per_1m=user_prompt_rate,
-                completion_price_per_1m=user_completion_rate,
-            )
+        raw_data = getattr(msg, "raw_data", None)
+        raw_usage = raw_data.get("usage") if isinstance(raw_data, Mapping) else None
+        cached_tokens += extract_cached_tokens(raw_usage if raw_usage is not None else usage)
 
-    return prompt_tokens, completion_tokens, total_cost
+        turn_uncached = compute_token_cost_usd(
+            prompt_tokens=p_tok,
+            completion_tokens=c_tok,
+            prompt_price_per_1m=user_prompt_rate,
+            completion_price_per_1m=user_completion_rate,
+        )
+        uncached_estimated_cost += turn_uncached
+
+        raw_billed = extract_openrouter_billed_cost(raw_data, raw_usage)
+        if raw_billed is not None:
+            actual_billed_cost += raw_billed
+        elif msg.cost is not None and msg.cost > 0:
+            actual_billed_cost += Decimal(str(msg.cost))
+        elif p_tok > 0 or c_tok > 0:
+            actual_billed_cost += turn_uncached
+
+    return ParticipantUsageSummary(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        actual_billed_cost_usd=actual_billed_cost,
+        uncached_estimated_cost_usd=uncached_estimated_cost,
+    )
 
 
 def _serialize_message(msg: Any) -> dict[str, Any]:
@@ -228,6 +265,16 @@ def _build_manifest(
 ) -> RunManifest:
     ordered_results = [records_by_id[tid] for tid in task_ids if tid in records_by_id]
     total_tokens = sum(r.total_tokens for r in ordered_results)
+    total_prompt_tokens = sum(r.agent_prompt_tokens + r.user_prompt_tokens for r in ordered_results)
+    total_cached_tokens = sum(r.total_cached_tokens for r in ordered_results)
+    total_actual_billed = sum(
+        (Decimal(str(r.actual_billed_cost_usd)) for r in ordered_results), Decimal("0")
+    )
+    total_uncached_estimated = sum(
+        (Decimal(str(r.uncached_estimated_cost_usd)) for r in ordered_results), Decimal("0")
+    )
+    all_triggers = [gt for r in ordered_results for gt in r.guard_triggers]
+    triggers_by_type = dict(sorted(Counter(gt.guard_type for gt in all_triggers).items()))
     return RunManifest(
         schema_version="1.0",
         run_id=run_id,
@@ -257,6 +304,15 @@ def _build_manifest(
         role=run_config.role,
         user_llm_args=dict(resolved_user_llm_args),
         tasks_scheduled=len(task_ids),
+        agent_features=run_config.agent_features.to_dict(),
+        total_prompt_tokens=total_prompt_tokens,
+        total_cached_tokens=total_cached_tokens,
+        cache_hit_rate_pct=compute_cache_hit_rate_pct(total_cached_tokens, total_prompt_tokens),
+        total_actual_billed_cost_usd=build_decimal_cost_float(total_actual_billed),
+        total_uncached_estimated_cost_usd=build_decimal_cost_float(total_uncached_estimated),
+        guard_triggers_total=len(all_triggers),
+        guard_triggers_recovered=sum(1 for gt in all_triggers if gt.recovered),
+        guard_triggers_by_type=triggers_by_type,
     )
 
 
@@ -326,6 +382,8 @@ def _build_tau2_task_executor(
             tools=[tau2_tool_to_spec(t) for t in tools],
             domain_policy=domain_policy,
             max_turns=run_config.max_turns,
+            features=run_config.agent_features,
+            pre_llm_call=budget_guard.check_budget,
         )
         adapter = Tau2BaselineAgentAdapter(
             tools=tools,
@@ -386,21 +444,58 @@ def _build_tau2_task_executor(
 
         agent_prompt_tokens = agent_state.total_prompt_tokens if agent_state else 0
         agent_completion_tokens = agent_state.total_completion_tokens if agent_state else 0
+        agent_cached_tokens = agent_state.total_cached_tokens if agent_state else 0
         agent_cost_usd = agent_state.total_cost_usd if agent_state else Decimal("0")
+        agent_actual_billed_usd = (
+            agent_state.total_actual_billed_cost_usd if agent_state else Decimal("0")
+        )
+        agent_uncached_usd = (
+            agent_state.total_uncached_estimated_cost_usd if agent_state else Decimal("0")
+        )
         agent_turns = agent_state.turn_count if agent_state else 0
         stopped_reason = agent_state.stopped_reason if agent_state else None
 
+        raw_guard_triggers = (
+            [
+                {
+                    "turn": gt.turn,
+                    "guard_type": gt.guard_type,
+                    "tool_name": gt.tool_name,
+                    "detail": gt.detail,
+                    "recovered": gt.recovered,
+                }
+                for gt in agent_state.guard_triggers
+            ]
+            if agent_state is not None
+            else []
+        )
+        guard_trigger_records = [
+            GuardTriggerRecord(
+                turn=int(gt["turn"]),
+                guard_type=str(gt["guard_type"]),
+                tool_name=str(gt["tool_name"]),
+                detail=str(gt["detail"]),
+                recovered=bool(gt["recovered"]),
+            )
+            for gt in raw_guard_triggers
+        ]
+
         user_prompt_tokens = 0
         user_completion_tokens = 0
+        user_cached_tokens = 0
         user_cost_usd = Decimal("0")
+        user_uncached_usd = Decimal("0")
         if sim_run is not None:
-            user_prompt_tokens, user_completion_tokens, user_cost_usd = (
-                _extract_user_usage_and_cost(
-                    sim_run.messages,
-                    user_prompt_rate=user_prompt_rate,
-                    user_completion_rate=user_completion_rate,
-                )
+            user_usage = _extract_user_usage_and_cost(
+                sim_run.messages,
+                user_prompt_rate=user_prompt_rate,
+                user_completion_rate=user_completion_rate,
             )
+            user_prompt_tokens = user_usage.prompt_tokens
+            user_completion_tokens = user_usage.completion_tokens
+            user_cached_tokens = user_usage.cached_tokens
+            user_cost_usd = user_usage.actual_billed_cost_usd
+            user_uncached_usd = user_usage.uncached_estimated_cost_usd
             try:
                 if user_prompt_tokens > 0 or user_completion_tokens > 0 or user_cost_usd > 0:
                     budget_guard.record_usage(
@@ -428,11 +523,18 @@ def _build_tau2_task_executor(
 
         passed = reward >= (1.0 - 1e-9) and error_msg is None
         task_cost_usd = agent_cost_usd + user_cost_usd
+        task_actual_billed_usd = agent_actual_billed_usd + user_cost_usd
+        task_uncached_usd = agent_uncached_usd + user_uncached_usd
         total_task_tokens = (
             agent_prompt_tokens
             + agent_completion_tokens
             + user_prompt_tokens
             + user_completion_tokens
+        )
+        total_cached_tokens = agent_cached_tokens + user_cached_tokens
+        cache_hit_rate_pct = compute_cache_hit_rate_pct(
+            total_cached_tokens,
+            agent_prompt_tokens + user_prompt_tokens,
         )
 
         record = TaskTraceRecord(
@@ -452,6 +554,13 @@ def _build_tau2_task_executor(
             total_tokens=total_task_tokens,
             estimated_cost_usd=build_decimal_cost_float(task_cost_usd),
             error=error_msg,
+            agent_cached_tokens=agent_cached_tokens,
+            user_cached_tokens=user_cached_tokens,
+            total_cached_tokens=total_cached_tokens,
+            cache_hit_rate_pct=cache_hit_rate_pct,
+            actual_billed_cost_usd=build_decimal_cost_float(task_actual_billed_usd),
+            uncached_estimated_cost_usd=build_decimal_cost_float(task_uncached_usd),
+            guard_triggers=guard_trigger_records,
         )
         trace_payload: dict[str, Any] = {
             "task_id": task_id,
@@ -462,19 +571,30 @@ def _build_tau2_task_executor(
             "agent_turns": agent_turns,
             "stopped_reason": stopped_reason,
             "tool_calls": raw_tool_calls,
+            "guard_triggers": raw_guard_triggers,
             "latency_ms": round(latency_ms, 2),
             "tokens": {
                 "agent_prompt": agent_prompt_tokens,
                 "agent_completion": agent_completion_tokens,
+                "agent_cached": agent_cached_tokens,
                 "user_prompt": user_prompt_tokens,
                 "user_completion": user_completion_tokens,
+                "user_cached": user_cached_tokens,
+                "total_cached": total_cached_tokens,
                 "total": total_task_tokens,
             },
+            "cache_hit_rate_pct": cache_hit_rate_pct,
             "cost_breakdown": {
                 "agent_usd": str(agent_cost_usd),
                 "user_usd": str(user_cost_usd),
+                "agent_actual_billed_usd": str(agent_actual_billed_usd),
+                "user_actual_billed_usd": str(user_cost_usd),
+                "agent_uncached_estimated_usd": str(agent_uncached_usd),
+                "user_uncached_estimated_usd": str(user_uncached_usd),
             },
             "estimated_cost_usd": build_decimal_cost_float(task_cost_usd),
+            "actual_billed_cost_usd": build_decimal_cost_float(task_actual_billed_usd),
+            "uncached_estimated_cost_usd": build_decimal_cost_float(task_uncached_usd),
             "error": error_msg,
             "messages": (
                 [_serialize_message(m) for m in sim_run.messages] if sim_run is not None else []
@@ -707,7 +827,14 @@ def main() -> int:
                 "tasks_completed": manifest.tasks_completed,
                 "tasks_passed": manifest.tasks_passed,
                 "total_tokens": manifest.total_tokens,
+                "total_cached_tokens": manifest.total_cached_tokens,
+                "cache_hit_rate_pct": manifest.cache_hit_rate_pct,
+                "total_actual_billed_cost_usd": manifest.total_actual_billed_cost_usd,
+                "total_uncached_estimated_cost_usd": manifest.total_uncached_estimated_cost_usd,
                 "total_estimated_cost_usd": manifest.total_estimated_cost_usd,
+                "guard_triggers_total": manifest.guard_triggers_total,
+                "guard_triggers_recovered": manifest.guard_triggers_recovered,
+                "guard_triggers_by_type": manifest.guard_triggers_by_type,
                 "budget_exceeded": manifest.budget_exceeded,
             },
             indent=2,
