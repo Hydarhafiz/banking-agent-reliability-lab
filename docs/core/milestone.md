@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-2`
 
 **Title:** Isolated Dev Ablations, Harness Guardrails & Evidence-Based Selection  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -54,8 +54,7 @@
 
 ### `M2-4`: Milestone 2 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
-- **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2 metrics and active guardrails (dropping `(Planned)` styling on built M2 components), verify final `ruff` and `pytest` passes, and purge `.sdd/` handoff state.
-- **Acceptance Criteria:** `M2-4-01` (canonical docs match verified M2 code and ablation metrics), `M2-4-02` (read-only `ruff` and `pytest` pass, `.sdd/active/milestone-2/` cleaned).
+- **Outcome:** Reconciled `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2 implementation and ablation metrics, removed `(Planned)` markers on `agent_core/guardrails.py`, cleaned up `.sdd/` state, and verified read-only `ruff` and `pytest` (`25/25`) passes.
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.

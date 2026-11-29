@@ -1,6 +1,6 @@
 # banking-agent-reliability-lab
 
-`banking-agent-reliability-lab` is a reproducible evaluation workbench for testing and improving a policy-aware banking customer support agent. It runs simulated customer conversations against Sierra Research's `tau2-bench` benchmark (`banking_knowledge` domain, pinned to `v1.0.1`), enforces strict USD spend ceilings and a protected held-out test split, and produces per-task traces and offline failure diagnostics so reliability fixes are driven by measured evidence.
+`banking-agent-reliability-lab` is a reproducible evaluation workbench for testing and improving a policy-aware banking customer support agent. It runs simulated customer conversations against Sierra Research's `tau2-bench` benchmark (`banking_knowledge` domain, pinned to `v1.0.1`), enforces strict USD spend ceilings and a protected held-out test split, and produces per-task traces, OpenRouter cached cost metrics, and offline failure diagnostics so reliability fixes are driven by measured evidence.
 
 ## How It Works
 
@@ -8,21 +8,22 @@
 flowchart LR
     CFG["configs/*.json"] --> RUN["eval_harness/runner.py"]
     RUN --> ADP["eval_harness/tau2_adapter.py"]
-    ADP --> CORE["agent_core/ (Baseline Agent)"]
+    ADP --> CORE["agent_core/ (Agent + Guardrails)"]
+    CORE --> GRD["agent_core/guardrails.py"]
     ADP --> TAU["tau2-bench v1.0.1"]
     RUN --> ART["artifacts/runs/"]
     ART --> DIAG["eval_harness/diagnostics.py"]
 ```
 
-## Example Diagnostic Result (Milestone 1, `20` `dev` Tasks)
+## Measured Dev Results (`20` `dev` Tasks, `max_turns=20`)
 
-Comparing the unchanged baseline agent with Best-Match 25 keyword search (`bm25`) against the benchmark's upper-bound `golden_retrieval` diagnostic (`role: "diagnostic_oracle"`, which places each task's ground-truth policy documents directly in the prompt) reveals where failures actually come from:
-
-- **Baseline B0 (`bm25`):** `1 / 20` passed (`5.0%`), `33.62%` mean required-document recall, `13 / 20` tasks hit the `20`-turn limit (`$0.448542` USD).
-- **Oracle Diagnostic (`golden_retrieval`):** `4 / 20` passed (`20.0%`, `$0.339412` USD).
-- **Takeaway:** `3` tasks failed purely due to missing retrieval (`task_005`, `task_017`, `task_098`), while `16` tasks failed even with golden documents inlined—driven by discoverable-tool protocol errors (`10 / 20` tasks in Oracle called internal tools directly without unlocking), repetitive search loops (`5 / 19` B0 failures), and skipped prerequisite checks.
-
-See [docs/m1_baseline_and_diagnostic.md](docs/m1_baseline_and_diagnostic.md) for the full failure taxonomy and M2 ablation plan.
+- **M1 Baseline vs. Diagnostic Oracle:** Unchanged `B0 (bm25)` scored `1 / 20` (`5.0%` `pass^1`, `33.62%` mean required-doc recall, `13 / 20` max-turn hits), while `Oracle (golden_retrieval)` scored `4 / 20` (`20.0%`). See [docs/m1_baseline_and_diagnostic.md](docs/m1_baseline_and_diagnostic.md).
+- **M2 Isolated Ablations & Selection:**
+  - **`B1` (Tool Protocol & Recovery Guard, `bm25`):** `0 / 20` (`0.0%`) — prompt grounding regressed `task_034` despite `3 / 3` clean Python guard recoveries (pruned).
+  - **`B2` (Search-Loop Breaker, `bm25`):** **`3 / 20` (`15.0%`)** `pass^1`, `41.93%` recall, `9 / 20` max-turn hits, `$0.231156` actual billed cost (`80.17%` cache hit rate) (kept).
+  - **`B3` (`bm25_grep` Retrieval, B0 harness):** `2 / 20` (`10.0%`) `pass^1`, **`44.37%`** macro recall, `$0.299865` actual billed cost (kept).
+  - **`B4` (`B2 + B3`, `bm25_grep`):** `1 / 20` (`5.0%`) `pass^1`, `43.05%` recall, `$0.278918` actual billed cost.
+  - See [docs/m2_ablation_report.md](docs/m2_ablation_report.md) for per-task flip analysis, false-block/cap-retry inspection, and `max_turns=20` findings.
 
 ## Quickstart
 
@@ -44,15 +45,14 @@ uv run pytest -v
 ### 3. Run Evaluations & Offline Diagnostics
 ```bash
 # Verify OpenRouter models without spending tokens
-uv run python -m eval_harness.runner --config configs/m1_dev_b0_bm25.json --check-models-only
+uv run python -m eval_harness.runner --config configs/m2_dev_b2_search_breaker.json --check-models-only
 
-# Run the 20-task dev baseline (supports --resume-dir to resume interrupted runs)
-uv run python -m eval_harness.runner --config configs/m1_dev_b0_bm25.json --run-id m1_dev_b0_bm25
+# Run a 20-task dev ablation (supports --resume-dir to resume interrupted runs)
+uv run python -m eval_harness.runner --config configs/m2_dev_b2_search_breaker.json --run-id m2_dev_b2_search_breaker
 
-# Analyze traces and compare against the diagnostic oracle offline
+# Analyze traces offline (with required_documents recall across KB_search and grep)
 uv run python -m eval_harness.diagnostics \
-  --run-dir artifacts/runs/m1_dev_b0_bm25 \
-  --compare-oracle-dir artifacts/runs/m1_dev_oracle_golden \
+  --run-dir artifacts/runs/m2_dev_b2_search_breaker \
   --tasks-dir vendor/tau2-bench/data/tau2/domains/banking_knowledge/tasks \
   --splits-file configs/task_splits.json
 ```
@@ -63,3 +63,4 @@ uv run python -m eval_harness.diagnostics \
 - [docs/core/architecture.md](docs/core/architecture.md) — Module boundaries (`src/agent_core/` vs. `src/eval_harness/`) and component details.
 - [docs/m0_benchmark_audit.md](docs/m0_benchmark_audit.md) — `tau2-bench` `v1.0.1` domain inventory, grading rules, and split firewall.
 - [docs/m1_baseline_and_diagnostic.md](docs/m1_baseline_and_diagnostic.md) — M1 user-simulator calibration, B0 vs. Oracle metrics, and failure taxonomy.
+- [docs/m2_ablation_report.md](docs/m2_ablation_report.md) — M2 isolated ablations (`B1`–`B3`), pruning rationale, and `B4` evaluation.
