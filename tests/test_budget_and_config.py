@@ -166,8 +166,9 @@ def test_committed_m2_ablation_configs_validate_control_variables_and_isolation(
     b1 = load_run_config(Path("configs/m2_dev_b1_tool_guard.json"))
     b2 = load_run_config(Path("configs/m2_dev_b2_search_breaker.json"))
     b3 = load_run_config(Path("configs/m2_dev_b3_bm25_grep.json"))
+    b4 = load_run_config(Path("configs/m2_dev_b4_combined.json"))
 
-    for cfg in (b1, b2, b3):
+    for cfg in (b1, b2, b3, b4):
         assert cfg.split == "dev"
         assert cfg.num_trials == 1
         assert cfg.seed == 42
@@ -194,3 +195,11 @@ def test_committed_m2_ablation_configs_validate_control_variables_and_isolation(
     assert b3.retrieval_config == "bm25_grep"
     assert b3.agent_features.tool_protocol_grounding is False
     assert b3.agent_features.has_any_guardrail is False
+
+    assert b4.retrieval_config == "bm25_grep"
+    assert b4.agent_features.tool_protocol_grounding is False
+    assert b4.agent_features.unknown_tool_recovery is False
+    assert b4.agent_features.un_unlocked_tool_guard is False
+    assert b4.agent_features.duplicate_mutating_guard is False
+    assert b4.agent_features.duplicate_search_blocker is True
+    assert b4.agent_features.consecutive_search_cap == 4

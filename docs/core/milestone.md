@@ -41,8 +41,9 @@
 
 ### `M2-3`: Isolated Dev Ablations (`B1`–`B3`), Evidence-Based Selection & `B4` Run
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Executed `B1` (`0/20` [`0.0%`], `38.89%` recall, `$0.244300`), `B2` (`3/20` [`15.0%`], `41.93%` recall, `9/20` max-turns, `$0.231156`), and `B3` (`2/20` [`10.0%`], `44.37%` recall, `$0.299865`) on `20` `dev` tasks; pruned `B1` (prompt grounding regressed `task_034` without Fail→Pass gains), combined `B2 + B3` into `configs/m2_dev_b4_combined.json` (`1/20` [`5.0%`], `43.05%` recall, `11/20` max-turns, `$0.278918`), and published `docs/m2_ablation_report.md` plus sanitized sample manifests. Total M2 OpenRouter spend: `$1.054239` USD (`$1.666334` uncached estimate).
 - **Scope:**
   - Execute `B1`, `B2`, and `B3` independently on all `20` `dev` tasks (`max_turns=20`, `seed=42`, `num_trials=1`).
   - Compare `B0` vs. `B1` vs. `B2` vs. `B3` side-by-side (`pass^1`, doc recall, `max_turns` hits, guardrail triggers & false blocks, latency, tokens, cache hit rate %, actual billed vs. uncached USD cost).

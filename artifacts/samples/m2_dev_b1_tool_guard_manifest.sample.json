@@ -1,0 +1,2965 @@
+{
+  "schema_version": "1.0",
+  "run_id": "m2_dev_b1_tool_guard",
+  "created_at_utc": "2026-11-29T07:09:25.062786+00:00",
+  "git_commit": "445243e452d8adf74747519c29dfe92054e94325",
+  "tau2_version": "1.0.1",
+  "tau2_commit": "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+  "domain": "banking_knowledge",
+  "retrieval_config": "bm25",
+  "split": "dev",
+  "seed": 42,
+  "num_trials": 1,
+  "agent_llm": "openrouter/qwen/qwen3.7-flash",
+  "user_llm": "openrouter/openai/gpt-4.1-mini",
+  "max_turns": 20,
+  "max_run_cost_usd": 2.0,
+  "project_cost_ceiling_usd": 20.0,
+  "task_ids": [
+    "task_004",
+    "task_005",
+    "task_017",
+    "task_029",
+    "task_034",
+    "task_037",
+    "task_044",
+    "task_045",
+    "task_046",
+    "task_049",
+    "task_058",
+    "task_065",
+    "task_073",
+    "task_075",
+    "task_087",
+    "task_088",
+    "task_090",
+    "task_092",
+    "task_096",
+    "task_098"
+  ],
+  "tasks_completed": 20,
+  "tasks_passed": 0,
+  "total_tokens": 7774588,
+  "total_estimated_cost_usd": 0.244302,
+  "budget_exceeded": false,
+  "results": [
+    {
+      "task_id": "task_004",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "ACTION": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 9,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_77c2347e78c940d5b9bc6708",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Kenji Tanaka"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_29b95d9c3c574668a77f2a79",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 4
+        },
+        {
+          "id": "call_0a1066d3de9e4e268dc505a5",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Kenji Tanaka",
+            "user_id": "6680a37184",
+            "address": "1847 Cherry Blossom Lane, Seattle, WA 98101",
+            "email": "kenji.tanaka@gmail.com",
+            "phone_number": "206-555-0293",
+            "date_of_birth": "07/22/1985",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_97e63b7b3ba44d68bd83d966",
+          "name": "change_user_email",
+          "arguments": {
+            "user_id": "6680a37184",
+            "new_email": "kenji.tanaka.new@gmail.com"
+          },
+          "turn": 8
+        }
+      ],
+      "latency_ms": 55369.99,
+      "agent_prompt_tokens": 38590,
+      "agent_completion_tokens": 4750,
+      "user_prompt_tokens": 7110,
+      "user_completion_tokens": 217,
+      "total_tokens": 50667,
+      "estimated_cost_usd": 0.003453,
+      "error": null,
+      "agent_cached_tokens": 35840,
+      "user_cached_tokens": 2176,
+      "total_cached_tokens": 38016,
+      "cache_hit_rate_pct": 83.19,
+      "actual_billed_cost_usd": 0.003453,
+      "uncached_estimated_cost_usd": 0.004966,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_005",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 11,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_f4ed3cf1a59b46ca82fc75db",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "kenji.tanaka@gmail.com"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_ab502652f7a145afb82e95dc",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Kenji Tanaka"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_3905103f8ede493b92acc088",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 6
+        },
+        {
+          "id": "call_df34499e5f874a0694344130",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Kenji Tanaka",
+            "user_id": "6680a37184",
+            "address": "1847 Cherry Blossom Lane, Seattle, WA 98101",
+            "email": "kenji.tanaka@outlook.com",
+            "phone_number": "206-555-0293",
+            "date_of_birth": "07/22/1985",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_89998a70f69c4155837fabcd",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "6680a37184"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_0a990f31d5b744edb2bd9384",
+          "name": "change_user_email",
+          "arguments": {
+            "new_email": "kenji.tanaka@gmail.com",
+            "user_id": "6680a37184"
+          },
+          "turn": 10
+        }
+      ],
+      "latency_ms": 47669.41,
+      "agent_prompt_tokens": 48315,
+      "agent_completion_tokens": 3678,
+      "user_prompt_tokens": 10473,
+      "user_completion_tokens": 256,
+      "total_tokens": 62722,
+      "estimated_cost_usd": 0.00305,
+      "error": null,
+      "agent_cached_tokens": 44032,
+      "user_cached_tokens": 8064,
+      "total_cached_tokens": 52096,
+      "cache_hit_rate_pct": 88.62,
+      "actual_billed_cost_usd": 0.00305,
+      "uncached_estimated_cost_usd": 0.006526,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_017",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 15,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_217c5cb95ef44d448f7f65b6",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Kenji Tanaka"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_b2ddb0c6b0b047daab39aa81",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 4
+        },
+        {
+          "id": "call_596e90983b23453893198467",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Kenji Tanaka",
+            "user_id": "6680a37184",
+            "address": "1847 Cherry Blossom Lane, Seattle, WA 98101",
+            "email": "kenji.tanaka@outlook.com",
+            "phone_number": "206-555-0293",
+            "date_of_birth": "07/22/1985",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_c0ad1aef10ab4d2abc8b689b",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "6680a37184"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_b72733c73aff4fafbd520e52",
+          "name": "get_credit_card_transactions_by_user",
+          "arguments": {
+            "user_id": "6680a37184"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_fee0f8eb9f3a4f8a87ac449b",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Silver Rewards Card cash back rewards calculation"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_86153a88bee3435ca65edfa8",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Silver Rewards Card earning rates categories"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_16a6e55d63724dfaabed7285",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Silver Rewards Card earning rates 2% travel dining"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_1b24b49272974723bebfd705",
+          "name": "KB_search",
+          "arguments": {
+            "query": "how to file a dispute credit card rewards"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_130c9c1c188748929da55de3",
+          "name": "KB_search",
+          "arguments": {
+            "query": "dispute cash back rewards calculation error"
+          },
+          "turn": 13
+        }
+      ],
+      "latency_ms": 64216.92,
+      "agent_prompt_tokens": 164785,
+      "agent_completion_tokens": 3988,
+      "user_prompt_tokens": 11108,
+      "user_completion_tokens": 349,
+      "total_tokens": 180230,
+      "estimated_cost_usd": 0.005488,
+      "error": null,
+      "agent_cached_tokens": 112896,
+      "user_cached_tokens": 7552,
+      "total_cached_tokens": 120448,
+      "cache_hit_rate_pct": 68.48,
+      "actual_billed_cost_usd": 0.005488,
+      "uncached_estimated_cost_usd": 0.010464,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_029",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_a8be690030af460d841b905f",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Fatima Al-Hassan"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_ed020ab0562844edb5d5a7c0",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Fatima Al-Hassan",
+            "user_id": "890389b165",
+            "address": "1923 Oak Park Boulevard, Detroit, MI 48226",
+            "email": "coffeelover_fati@protonmail.com",
+            "phone_number": "313-555-0246",
+            "date_of_birth": "12/05/1993",
+            "time_verified": "2025-06-15 14:30:00 EST"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_a49c741069a84047898481e7",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "890389b165"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_13e1166859c847719be7bf0a",
+          "name": "get_credit_card_transactions_by_user",
+          "arguments": {
+            "user_id": "890389b165"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_e9db2ba783a846b5928c5867",
+          "name": "KB_search",
+          "arguments": {
+            "query": "cash back rewards calculation policy by card type category"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_c6429c3d39284a2b95a0ad43",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Crypto-Cash Back card reward rate earning structure"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_f8121f94b1f849bc98637bd4",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_b65e71a08ad4459996ca7026",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_adea68821a1d\", \"new_rewards_earned\": \"669 points\"}"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_f62cf3dd955f4296926793c2",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_e647e242ce96\", \"new_rewards_earned\": \"750 points\"}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_026ce1763b354da599f21c63",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_0be1ccc37761\", \"new_rewards_earned\": \"2049 points\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_4c772e7714ea45baacbbf0af",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_d80aef98f532\", \"new_rewards_earned\": \"1390 points\"}"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_aef1b9e2dbca4a63ad4151d1",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_57ecc6da56c2\", \"new_rewards_earned\": \"95 points\"}"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_a4fdaebc68c146c99848c1f4",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "update_transaction_rewards_3847",
+            "arguments": "{\"transaction_id\": \"txn_896ac64b98d7\", \"new_rewards_earned\": \"642 points\"}"
+          },
+          "turn": 18
+        }
+      ],
+      "latency_ms": 165141.86,
+      "agent_prompt_tokens": 267334,
+      "agent_completion_tokens": 15588,
+      "user_prompt_tokens": 23060,
+      "user_completion_tokens": 438,
+      "total_tokens": 306420,
+      "estimated_cost_usd": 0.009279,
+      "error": null,
+      "agent_cached_tokens": 207104,
+      "user_cached_tokens": 19072,
+      "total_cached_tokens": 226176,
+      "cache_hit_rate_pct": 77.89,
+      "actual_billed_cost_usd": 0.009279,
+      "uncached_estimated_cost_usd": 0.019971,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_034",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "ACTION": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 3,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_041b8d86ccb1459fbed5a338",
+          "name": "KB_search",
+          "arguments": {
+            "query": "direct deposit paycheck missing not showing up"
+          },
+          "turn": 1
+        }
+      ],
+      "latency_ms": 34874.81,
+      "agent_prompt_tokens": 16849,
+      "agent_completion_tokens": 876,
+      "user_prompt_tokens": 23630,
+      "user_completion_tokens": 577,
+      "total_tokens": 41932,
+      "estimated_cost_usd": 0.004646,
+      "error": null,
+      "agent_cached_tokens": 6912,
+      "user_cached_tokens": 20608,
+      "total_cached_tokens": 27520,
+      "cache_hit_rate_pct": 67.99,
+      "actual_billed_cost_usd": 0.004646,
+      "uncached_estimated_cost_usd": 0.010995,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_037",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 17,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_4a5a7fd7d69644eca069ff00",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Fatima Al-Hassan"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_05c1b1bfdbef418fae396a4f",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 4
+        },
+        {
+          "id": "call_9085aed4d039464782dbf449",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Fatima Al-Hassan",
+            "user_id": "890389b165",
+            "address": "1923 Oak Park Boulevard, Detroit, MI 48226",
+            "email": "coffeelover_fati@protonmail.com",
+            "phone_number": "313-555-0246",
+            "date_of_birth": "12/05/1993",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_c7e4152df6094ea9ac72d7a1",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "890389b165"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_2c24f4c31bc744c6ab5bb081",
+          "name": "get_credit_card_transactions_by_user",
+          "arguments": {
+            "user_id": "890389b165"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_504bbd3ded0b4479b2561061",
+          "name": "KB_search",
+          "arguments": {
+            "query": "fraudulent charges unauthorized transactions stolen card report"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_24a515984f1c46cca5f9448f",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "order_replacement_credit_card_7291"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_2f15ca622d9142ac8a1c9b29",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "order_replacement_credit_card_7291",
+            "arguments": "{\"credit_card_account_id\": \"cc_890389b165_silver\", \"user_id\": \"890389b165\", \"shipping_address\": \"1923 Oak Park Boulevard, Detroit, MI 48226\", \"reason\": \"fraud_suspected\", \"expedited_shipping\": true}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_35bdff2a7a0e4e5f8cbdd919",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "file_credit_card_transaction_dispute_4829"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_f490965339be4e26b0bf5c9d",
+          "name": "transfer_to_human_agents",
+          "arguments": {
+            "reason": "fraud_or_security_concern",
+            "summary": "Customer Fatima Al-Hassan reported unauthorized charges ($487.99 from Electronics Express Miami on 09/04/2025 and $299.95 from GamerZone LA on 09/06/2025) on her Silver Rewards Card. Identity verified. Replacement card already ordered with expedited shipping (Order ID: ccord_6ed1a491c036) and old card cancelled due to suspected fraud. Customer needs to file formal disputes but lacks the last 4 digits of the card number and requires assistance from the Fraud & Security team to proceed."
+          },
+          "turn": 16
+        }
+      ],
+      "latency_ms": 93926.47,
+      "agent_prompt_tokens": 197901,
+      "agent_completion_tokens": 7709,
+      "user_prompt_tokens": 19382,
+      "user_completion_tokens": 273,
+      "total_tokens": 225265,
+      "estimated_cost_usd": 0.006251,
+      "error": null,
+      "agent_cached_tokens": 161920,
+      "user_cached_tokens": 16640,
+      "total_cached_tokens": 178560,
+      "cache_hit_rate_pct": 82.18,
+      "actual_billed_cost_usd": 0.006251,
+      "uncached_estimated_cost_usd": 0.015129,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_044",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_e97218e5fe0c41029fcd508e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close credit card account procedure"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_08fa38ee3a71421c9ae8692d",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "sofia.p@outlook.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_2745af131a48462b8a0dd9f3",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "584f9c5d00"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_ac8a5e89b717486b9d8e7396",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 5
+        },
+        {
+          "id": "call_a33b64ccd31a40d2a88e1b54",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_b921570c4eaa477b9e987ca5",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293",
+            "arguments": "{\"credit_card_account_id\": \"cc_584f9c5d00_gold\"}"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_b3ab64c193254422bed4ba5f",
+          "name": "get_credit_card_transactions_by_user",
+          "arguments": {
+            "user_id": "584f9c5d00"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_9ea18745cbff4fc3b7a4815e",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_43302e4a86f54343a9cec072",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521",
+            "arguments": "{\"credit_card_account_id\": \"cc_584f9c5d00_gold\", \"user_id\": \"584f9c5d00\", \"closure_reason\": \"found_better_card\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_21131d60414346519968e2c2",
+          "name": "KB_search",
+          "arguments": {
+            "query": "credit card options rewards cash back foreign transaction fees"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_71d53f9dbf2e4a968a7438da",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Rewards Card annual fee foreign transaction fees Rho-Bank+ subscription"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_dfe93fc58b1041efb6afb490",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Rewards Card annual fee $200 foreign transaction fees 0%"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_17d7880e01ad4569b09886db",
+          "name": "KB_search",
+          "arguments": {
+            "query": "how to apply for Platinum Rewards Card"
+          },
+          "turn": 19
+        },
+        {
+          "id": "call_df0626f35839434988a28d46",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Rewards Card application process requirements"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 90077.91,
+      "agent_prompt_tokens": 251949,
+      "agent_completion_tokens": 6246,
+      "user_prompt_tokens": 20912,
+      "user_completion_tokens": 416,
+      "total_tokens": 279523,
+      "estimated_cost_usd": 0.007566,
+      "error": null,
+      "agent_cached_tokens": 187392,
+      "user_cached_tokens": 17792,
+      "total_cached_tokens": 205184,
+      "cache_hit_rate_pct": 75.2,
+      "actual_billed_cost_usd": 0.007566,
+      "uncached_estimated_cost_usd": 0.017401,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_045",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_3d2c790b84294b728c1e2bd4",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close credit card account business silver rewards"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_b911ca67b1f745eeb6528f49",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close credit card account procedure how to close"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_2fb2630e9511468a8c5941d6",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "yuki.nakamura@simba.com"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_3b30c3e7fe114b4abf742805",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "224959b99e"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_e27399f337f34b5b9a92d60a",
+          "name": "KB_search",
+          "arguments": {
+            "query": "pay off credit card balance transfer funds checking account"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_9df46e5bb42e4e899be5c74f",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get checking account information by user_id list bank accounts"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_1d563d7fea1244498324979e",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_46cd779e01334fb3a9c18f0d",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"224959b99e\"}"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_9f4b8680550948b6b4e4731a",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "pay_credit_card_from_checking_9182"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_6043bc26c3794ab98c399f6e",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "pay_credit_card_from_checking_9182",
+            "arguments": "{\"user_id\": \"224959b99e\", \"checking_account_id\": \"05\", \"credit_card_account_id\": \"cc_224959b99e_bsilver\", \"amount\": 125.0}"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_404bb1409e7a477eb8a611bc",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_user_dispute_history_7291"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_c3f93e954d3f4c47988d5772",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_user_dispute_history_7291",
+            "arguments": "{\"user_id\": \"224959b99e\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_4348df5e7a1647b195e68599",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_6b737b39689041b78cbd9db5",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293",
+            "arguments": "{\"credit_card_account_id\": \"cc_224959b99e_bsilver\"}"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_65b19cac01f44b37bf1b57c4",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_d17738a7eb9b42a4a2cefa40",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521",
+            "arguments": "{\"credit_card_account_id\": \"cc_224959b99e_bsilver\", \"user_id\": \"224959b99e\", \"closure_reason\": \"found_better_card\"}"
+          },
+          "turn": 19
+        }
+      ],
+      "latency_ms": 66886.87,
+      "agent_prompt_tokens": 377975,
+      "agent_completion_tokens": 4122,
+      "user_prompt_tokens": 17806,
+      "user_completion_tokens": 391,
+      "total_tokens": 400294,
+      "estimated_cost_usd": 0.007197,
+      "error": null,
+      "agent_cached_tokens": 332160,
+      "user_cached_tokens": 14848,
+      "total_cached_tokens": 347008,
+      "cache_hit_rate_pct": 87.68,
+      "actual_billed_cost_usd": 0.007197,
+      "uncached_estimated_cost_usd": 0.019623,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_046",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_29081866a3e44b4fbf3649c5",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close credit card account procedure"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_58ff3733ef4b461ab11c0ed9",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "yuki.nakamura@simba.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_4205bb6d0f9d4b1e936d5b07",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Yuki Nakamura",
+            "user_id": "224959b99e",
+            "address": "3421 Sakura Avenue, Portland, OR 97205",
+            "email": "yuki.nakamura@simba.com",
+            "phone_number": "503-555-0842",
+            "date_of_birth": "05/12/1991",
+            "time_verified": "2025-11-14 10:30:00 EST"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_eb0cc044e5574db5aa6ebd02",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "224959b99e"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_d07a89c05a9946e097aa1292",
+          "name": "KB_search",
+          "arguments": {
+            "query": "pay credit card balance transfer checking account"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_6c2e9e5448cf49438337b967",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get checking account by user_id"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_715cd09f0417400cae751c39",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_ed5fbbb342ad4ae28dbb03c2",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"224959b99e\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_3b80facc523c41f3aae9418b",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "pay_credit_card_from_checking_9182"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_00f28a6873f54ea39f7f9d39",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "pay_credit_card_from_checking_9182",
+            "arguments": "{\"user_id\": \"224959b99e\", \"checking_account_id\": \"05\", \"credit_card_account_id\": \"cc_224959b99e_bsilver\", \"amount\": 125}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_05f486c8f26e4204afbcfaf6",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_2df60a920e2d489b8e2d36dd",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293",
+            "arguments": "{\"credit_card_account_id\": \"cc_224959b99e_bsilver\"}"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_9618c113181f4f99a5ee23de",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_707bd5d82bc64e868fa12876",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521",
+            "arguments": "{\"credit_card_account_id\": \"cc_224959b99e_bsilver\", \"user_id\": \"224959b99e\", \"closure_reason\": \"found_better_card\"}"
+          },
+          "turn": 19
+        },
+        {
+          "id": "call_6d51339a0c084f57a979c6af",
+          "name": "KB_search",
+          "arguments": {
+            "query": "business credit card rewards travel advertising foreign transaction fees"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 71393.9,
+      "agent_prompt_tokens": 352995,
+      "agent_completion_tokens": 4381,
+      "user_prompt_tokens": 22019,
+      "user_completion_tokens": 376,
+      "total_tokens": 379771,
+      "estimated_cost_usd": 0.007652,
+      "error": null,
+      "agent_cached_tokens": 302976,
+      "user_cached_tokens": 18816,
+      "total_cached_tokens": 321792,
+      "cache_hit_rate_pct": 85.81,
+      "actual_billed_cost_usd": 0.007652,
+      "uncached_estimated_cost_usd": 0.020569,
+      "guard_triggers": [
+        {
+          "turn": 9,
+          "guard_type": "direct_unknown_tool",
+          "tool_name": "get_all_user_accounts_by_user_id_3847",
+          "detail": "get_all_user_accounts_by_user_id_3847",
+          "recovered": true
+        }
+      ]
+    },
+    {
+      "task_id": "task_049",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {},
+      "termination_reason": "TerminationReason.MAX_STEPS",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_2b32e5a3f4564cdab151fa47",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close credit card account policy procedure"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_eb7fd736713e4fbb9668e1f6",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "marcus.cr@outlook.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_188f93d9a4124eab8c889cea",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "h1i2j3k4l5"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_0dd376200ed4457097341151",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 5
+        },
+        {
+          "id": "call_a0fdc8ca29a545cbb1493ff0",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_ebe058c793374e64a8b2251a",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293",
+            "arguments": "{\"credit_card_account_id\": \"cc_h1i2j3k4l5_green\"}"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_28849b1dd5da4b9b9ea1fe61",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "close_credit_card_account_7834"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_d81dc806f1054e8082aac1b7",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Marcus Chen-Ramirez",
+            "user_id": "h1i2j3k4l5",
+            "address": "3892 Sunset Ridge Dr, Phoenix, AZ 85004",
+            "email": "marcus.cr@outlook.com",
+            "phone_number": "602-555-0831",
+            "date_of_birth": "10/08/1989",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_d04f216903f141e7ab2abee2",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "close_credit_card_account_7834",
+            "arguments": "{\"credit_card_account_id\": \"cc_h1i2j3k4l5_green\", \"user_id\": \"h1i2j3k4l5\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_2aaee8acad6c4628a63a82f8",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_closure_reason_history_8293",
+            "arguments": "{\"credit_card_account_id\": \"cc_h1i2j3k4l5_eco\"}"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_0f8a8c88970b4306a6e42682",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_b0605a4b9d4b4cac8db3ebaf",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "log_credit_card_closure_reason_4521",
+            "arguments": "{\"credit_card_account_id\": \"cc_h1i2j3k4l5_eco\", \"user_id\": \"h1i2j3k4l5\", \"closure_reason\": \"simplifying_finances\"}"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_e0d9da57c048436aaadf1269",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "close_credit_card_account_7834",
+            "arguments": "{\"credit_card_account_id\": \"cc_h1i2j3k4l5_eco\", \"user_id\": \"h1i2j3k4l5\"}"
+          },
+          "turn": 18
+        }
+      ],
+      "latency_ms": 95435.53,
+      "agent_prompt_tokens": 202961,
+      "agent_completion_tokens": 5980,
+      "user_prompt_tokens": 45464,
+      "user_completion_tokens": 627,
+      "total_tokens": 255032,
+      "estimated_cost_usd": 0.010033,
+      "error": null,
+      "agent_cached_tokens": 182784,
+      "user_cached_tokens": 38784,
+      "total_cached_tokens": 221568,
+      "cache_hit_rate_pct": 89.19,
+      "actual_billed_cost_usd": 0.010033,
+      "uncached_estimated_cost_usd": 0.026055,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_058",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_2623135230eb43d3af97d571",
+          "name": "KB_search",
+          "arguments": {
+            "query": "credit card options annual fees interest rates rewards"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_ee9054ac0df8408f85bfaf16",
+          "name": "KB_search",
+          "arguments": {
+            "query": "savings account options interest rates fees"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_2816e45dd622497a8f3f98bf",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Rewards Card Diamond Elite Card annual fee APY bonus savings"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_bdc144dd14dc43088d1247ce",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Silver Plus Savings Account Platinum Savings Account Diamond Elite Savings Account APY rates"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_1b102df9f6534408abe3fa1e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Account savings APY base rate 4.0%"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_8f32a4ee54804518b2c16da0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "credit card options Bronze Silver Gold Platinum Diamond EcoCard annual fee rewards"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_9abafed6ee744d8eaefacaf0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Account savings base APY 5.5% minimum balance requirements"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_0d04c5df0e2c40168c3a6262",
+          "name": "KB_search",
+          "arguments": {
+            "query": "relationship bonus multiple Rho-Bank products savings account APY"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_0e0d9260abf34403b1c4c2f0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee APY bonus savings account"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_81903f26e2324621bdc12588",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee rewards"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_3324a97329af49b0bead808b",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_c8b737e0ecad412c818a69e0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Rewards Card annual fee features benefits"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_09677aff88f044bdb51a34c8",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee rewards benefits"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_4c1b94af34ac41afbf9f52f7",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_9f0e091430cc4f92a0e7de7a",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee cost"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_f015fb8657564efb99c4c89e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee cost features"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_90ac5b4d7e894576ad235dcf",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee $200"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_4f1a3bb705f24e909eb1a233",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits rewards"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_46d1899fa2124543831b621d",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee cost features rewards"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_937d7a74d3e14a67a9ba3cc0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits rewards"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_d73219b48b424341939b3fde",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card $200 annual fee"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_3dc9b40ffbb04c6b84bf58c4",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits rewards"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_3fbdbe1cf1c24992831f3c5b",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card features benefits annual fee rewards structure"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_4dae5f24199a4ba0a3836d1f",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card features benefits annual fee rewards structure"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_90dbd473862745799e8dcd0b",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card $200 annual fee features rewards"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_f222fa31ef584641ba65ae0e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee $200 rewards cash back"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_400e63a7844d418594835983",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee features benefits"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_4f6a437ff87c446cbae1e8a2",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "taylor.brooks@gmail.com"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_2d559d6f484041e499892976",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee features rewards"
+          },
+          "turn": 19
+        },
+        {
+          "id": "call_2ea706d83dbb4c05a650dfec",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Card annual fee features rewards cash back"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 169052.48,
+      "agent_prompt_tokens": 1296737,
+      "agent_completion_tokens": 11072,
+      "user_prompt_tokens": 19318,
+      "user_completion_tokens": 464,
+      "total_tokens": 1327591,
+      "estimated_cost_usd": 0.053725,
+      "error": null,
+      "agent_cached_tokens": 1018496,
+      "user_cached_tokens": 16256,
+      "total_cached_tokens": 1034752,
+      "cache_hit_rate_pct": 78.63,
+      "actual_billed_cost_usd": 0.053725,
+      "uncached_estimated_cost_usd": 0.048811,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_065",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_7ed50d19c2124d7eb27bf966",
+          "name": "KB_search",
+          "arguments": {
+            "query": "close checking account procedure"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_96865b24fa084813a8be8e26",
+          "name": "KB_search",
+          "arguments": {
+            "query": "open new checking account requirements benefits"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_8aed29c617504e51bcccf1c1",
+          "name": "KB_search",
+          "arguments": {
+            "query": "savings account open high interest rate"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_50405da8c4c941809dc837f6",
+          "name": "KB_search",
+          "arguments": {
+            "query": "personal savings account types interest rates APY comparison"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_1609234c3ef84b5ca51552b0",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "riley.parker@gmail.com"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_7e24888fadc74f00994193e0",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 5
+        },
+        {
+          "id": "call_d39979fb31e0436cb898b694",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_6eaccad1b604429ca8a57bca",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"rp65a7b3c4\"}"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_d6831152732b438580e1b181",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Riley Parker",
+            "user_id": "rp65a7b3c4",
+            "address": "3847 Burnside Street, Portland, OR 97214",
+            "email": "riley.parker@gmail.com",
+            "phone_number": "503-555-0293",
+            "date_of_birth": "07/19/1991",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_775429d8effd4fffa942665b",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "close_bank_account_7392"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_fa026ba74114444a8ddccea4",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "open_bank_account_4821"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_842ba789254e4f84bc4e7d9f",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "transfer_funds_between_bank_accounts_7291"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_869242eb93c3420ba4d53493",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "close_bank_account_7392",
+            "arguments": "{\"account_id\": \"chk_rp65a7b3c4\", \"reason\": \"customer_upgrade\"}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_be4e8166b2b74e908a0f212f",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "open_bank_account_4821",
+            "arguments": "{\"user_id\": \"rp65a7b3c4\", \"account_type\": \"checking\", \"account_class\": \"Evergreen Account\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_8b270bec7ab048039d89a805",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "open_bank_account_4821",
+            "arguments": "{\"user_id\": \"rp65a7b3c4\", \"account_type\": \"savings\", \"account_class\": \"Diamond Elite Account\"}"
+          },
+          "turn": 16
+        }
+      ],
+      "latency_ms": 153111.24,
+      "agent_prompt_tokens": 477811,
+      "agent_completion_tokens": 12986,
+      "user_prompt_tokens": 20781,
+      "user_completion_tokens": 406,
+      "total_tokens": 511984,
+      "estimated_cost_usd": 0.009774,
+      "error": null,
+      "agent_cached_tokens": 427392,
+      "user_cached_tokens": 16512,
+      "total_cached_tokens": 443904,
+      "cache_hit_rate_pct": 89.03,
+      "actual_billed_cost_usd": 0.009774,
+      "uncached_estimated_cost_usd": 0.024985,
+      "guard_triggers": [
+        {
+          "turn": 6,
+          "guard_type": "direct_unknown_tool",
+          "tool_name": "get_all_user_accounts_by_user_id_3847",
+          "detail": "get_all_user_accounts_by_user_id_3847",
+          "recovered": true
+        }
+      ]
+    },
+    {
+      "task_id": "task_073",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_17ba21384c564c6f964db1c2",
+          "name": "get_user_information_by_name",
+          "arguments": {
+            "customer_name": "Kim Junho"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_f8647551cd2144eb820346c8",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 4
+        },
+        {
+          "id": "call_40f00d825ca940f2956c962e",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Kim Junho",
+            "user_id": "kj93a7b2e1",
+            "address": "5847 Wilshire Boulevard, Los Angeles, CA 90036",
+            "email": "junho.kim@gmail.com",
+            "phone_number": "213-555-0392",
+            "date_of_birth": "09/14/1994",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_2af61904602543c9ba407319",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "kj93a7b2e1"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_7c4a423908ae4acabd1fb187",
+          "name": "KB_search",
+          "arguments": {
+            "query": "checking accounts ATM fees November"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_a2860aab41ca4f40b9bf7a03",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Blue Account checking fees"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_4703f555112a434a8e367551",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Light Green Account checking fees ATM"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_a35121029d6441b9b8a0f388",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Blue Account checking ATM fees out-of-network"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_dbc26c34dd814e81b31b217e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Blue Account checking account fees ATM"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_b11433cd36fc48f18c750b3c",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Blue Account checking out-of-network ATM fee domestic"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_76115e6da327408bbe77d25a",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get checking account transactions by user tool"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_6ede5b0f6fe54feea419bebb",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_c24ddcbd32924772a30732d6",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"kj93a7b2e1\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_1b59435aa08d4293b8ee0dce",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get transactions by account_id tool"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_2ffe99297c154e208e08a6ac",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_a38ce18e9f3243a5a10a05b8",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173",
+            "arguments": "{\"account_id\": \"chk_kj93a7b2e1_1\"}"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_7247240911134e1a87c28867",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173",
+            "arguments": "{\"account_id\": \"chk_kj93a7b2e1_2\"}"
+          },
+          "turn": 19
+        },
+        {
+          "id": "call_fefd98210d8648e8b47e4b71",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173",
+            "arguments": "{\"account_id\": \"chk_kj93a7b2e1_3\"}"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 67790.47,
+      "agent_prompt_tokens": 459882,
+      "agent_completion_tokens": 3878,
+      "user_prompt_tokens": 3838,
+      "user_completion_tokens": 113,
+      "total_tokens": 467711,
+      "estimated_cost_usd": 0.019809,
+      "error": null,
+      "agent_cached_tokens": 301696,
+      "user_cached_tokens": 0,
+      "total_cached_tokens": 301696,
+      "cache_hit_rate_pct": 65.06,
+      "actual_billed_cost_usd": 0.019809,
+      "uncached_estimated_cost_usd": 0.016017,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_075",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 16,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_a79d302ede884655b75b84b0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "checking accounts ATM fees international travel"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_b417f08d995748a59880dcda",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "marco.vitiello@gmail.com"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_b070029f1c614d24a3eba119",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Marco Vitiello",
+            "user_id": "mv93f8a7b2",
+            "address": "2847 South Lamar Boulevard, Austin, TX 78704",
+            "email": "marco.vitiello@gmail.com",
+            "phone_number": "512-555-0847",
+            "date_of_birth": "08/22/1993",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_94909e599803445da2122108",
+          "name": "KB_search",
+          "arguments": {
+            "query": "how to open a new checking account World Blue"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_51f547bb2ea84dff8a3e4924",
+          "name": "KB_search",
+          "arguments": {
+            "query": "how to open a new checking account tool procedure"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_f4663d195f254e9582d86836",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_906876a8131549aa90edad51",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"mv93f8a7b2\"}"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_9ce05ace52a240cb927d3690",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "open_bank_account_4821"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_63fa4ffe53b6458c89fed706",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "open_bank_account_4821",
+            "arguments": "{\"user_id\": \"mv93f8a7b2\", \"account_type\": \"checking\", \"account_class\": \"World Blue International Checking Account\"}"
+          },
+          "turn": 15
+        }
+      ],
+      "latency_ms": 157322.32,
+      "agent_prompt_tokens": 234138,
+      "agent_completion_tokens": 14349,
+      "user_prompt_tokens": 13950,
+      "user_completion_tokens": 227,
+      "total_tokens": 262664,
+      "estimated_cost_usd": 0.007443,
+      "error": null,
+      "agent_cached_tokens": 187904,
+      "user_cached_tokens": 9600,
+      "total_cached_tokens": 197504,
+      "cache_hit_rate_pct": 79.61,
+      "actual_billed_cost_usd": 0.007443,
+      "uncached_estimated_cost_usd": 0.014833,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_087",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_5142e0e7aa9d40dc81a48106",
+          "name": "KB_search",
+          "arguments": {
+            "query": "CODE 05 Do Not Honor debit card decline"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_2086324d879c472ea3bdbccf",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "marcus.thompson@techdev.io"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_15e80b44eba442459993993c",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Marcus Thompson",
+            "user_id": "mt35a7c9d2",
+            "address": "2847 Pine Street, Apt 12B, Seattle, WA 98101",
+            "email": "marcus.thompson@techdev.io",
+            "phone_number": "206-555-3842",
+            "date_of_birth": "03/15/1990",
+            "time_verified": "2025-11-14 10:30:00 EST"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_8891ba8592844f6b9fb67190",
+          "name": "KB_search",
+          "arguments": {
+            "query": "lookup debit card information tool"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_782e433fe46b4455a348c15f",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_498cbbe93da043b0b9e61fc8",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"mt35a7c9d2\"}"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_55753857da4f4c1d8d43b323",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_1fd08c9a65b4458c998b43be",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_mt35a7c9d2_blue\"}"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_7f409c335e454d3ea0353d65",
+          "name": "KB_search",
+          "arguments": {
+            "query": "unfreeze card protocol velocity block clear tool"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_fe9e338b5d404ba4928b1bcd",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "unfreeze_debit_card_3893"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_8eaec01556cc415eb013b65e",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "clear_debit_card_fraud_alert_4892"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_13d4dbd91f054c1d9111cc4a",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "unfreeze_debit_card_3893",
+            "arguments": "{\"card_id\": \"dbc_mt35a7c9d2_blue\"}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_704a22eefc1946ab885a7cec",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "clear_debit_card_fraud_alert_4892",
+            "arguments": "{\"card_id\": \"dbc_mt35a7c9d2_blue\", \"reason\": \"velocity_clear\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_6e749709c2744a2c8ebabf91",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_mt35a7c9d2_gff\"}"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_53580c05d4854ff588f9d588",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_mt35a7c9d2_evergreen\"}"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_91a85d614fe24428af0cbe04",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "unfreeze_debit_card_3893",
+            "arguments": "{\"card_id\": \"dbc_mt35a7c9d2_gff\"}"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 69743.78,
+      "agent_prompt_tokens": 391351,
+      "agent_completion_tokens": 4223,
+      "user_prompt_tokens": 20574,
+      "user_completion_tokens": 283,
+      "total_tokens": 416431,
+      "estimated_cost_usd": 0.007933,
+      "error": null,
+      "agent_cached_tokens": 327296,
+      "user_cached_tokens": 17280,
+      "total_cached_tokens": 344576,
+      "cache_hit_rate_pct": 83.65,
+      "actual_billed_cost_usd": 0.007933,
+      "uncached_estimated_cost_usd": 0.020972,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_088",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {},
+      "termination_reason": "TerminationReason.MAX_STEPS",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_644ee48104df468bbdecf277",
+          "name": "KB_search",
+          "arguments": {
+            "query": "debit card declined reasons"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_4a5fe488d1b84038b70e21a0",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "sarah.chen.design@gmail.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_0c268ed2edb24475bf48ac3a",
+          "name": "get_user_information_by_id",
+          "arguments": {
+            "user_id": "cec8333d41"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_315d0b76489049b3b05b03b3",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get checking accounts by user_id"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_7dc94992099d47b49e26e5aa",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_c40121caaa62428982fcafd1",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"cec8333d41\"}"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_208f70fd73dc4675ad3906bb",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_debit_cards_by_account_id_7823"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_3687f91973614bc9a0fe8501",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_c75fc03e7ebf47dabf420ee6",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_cec8333d41_green\"}"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_ba4b44ed210e428db89fafc3",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_cec8333d41_blue\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_3ab59105c3f64b07af21400d",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_cec8333d41_evergreen\"}"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_e52258c66e4646aea4941c47",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Sarah Chen",
+            "user_id": "cec8333d41",
+            "address": "1847 Hawthorne Boulevard, Apt 3C, Portland, OR 97214",
+            "email": "sarah.chen.design@gmail.com",
+            "phone_number": "503-555-2847",
+            "date_of_birth": "05/22/1991",
+            "time_verified": "2025-11-14 10:30:00 EST"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_4b77fb19f61248bcbe14f6a1",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_bank_account_transactions_9173"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_023cf18bb48242149fc5e0c4",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_7015d27ca0c9401cb1f09fd7",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173",
+            "arguments": "{\"account_id\": \"chk_cec8333d41_green\"}"
+          },
+          "turn": 18
+        }
+      ],
+      "latency_ms": 103533.52,
+      "agent_prompt_tokens": 358031,
+      "agent_completion_tokens": 5884,
+      "user_prompt_tokens": 54929,
+      "user_completion_tokens": 661,
+      "total_tokens": 419505,
+      "estimated_cost_usd": 0.012493,
+      "error": null,
+      "agent_cached_tokens": 288000,
+      "user_cached_tokens": 50432,
+      "total_cached_tokens": 338432,
+      "cache_hit_rate_pct": 81.95,
+      "actual_billed_cost_usd": 0.012493,
+      "uncached_estimated_cost_usd": 0.034535,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_090",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_185e031b6178490b89535dfa",
+          "name": "KB_search",
+          "arguments": {
+            "query": "debit card locked PIN wrong locked"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_c498b81ac9a04161a274b7cc",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "elena.rodriguez@marketingpro.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_d4d3d167fc754b37a5802e88",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Elena Rodriguez",
+            "user_id": "er38a7c9d2",
+            "address": "1847 Beacon Street, Apt 4B, Boston, MA 02108",
+            "email": "elena.rodriguez@marketingpro.com",
+            "phone_number": "617-555-3847",
+            "date_of_birth": "04/15/1987",
+            "time_verified": "2025-06-15 14:32:00 EST"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_4040d64b14884136abc8d2fd",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "er38a7c9d2"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_9ee3d94b80894986b722fa6f",
+          "name": "KB_search",
+          "arguments": {
+            "query": "debit card lookup account information card status"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_0e8ac5897b954643aa2cf5b3",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get bank accounts by user ID checking account lookup"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_762e412450874e0aa683985e",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_8bc6c837205949a8bf655855",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"er38a7c9d2\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_9ac9aba2246d4b50aa6aeb41",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_0b8afa482e3649d8a2b1ac19",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_er38a7c9d2_evergreen\"}"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_964264709c254991835d7bbf",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_er38a7c9d2_green\"}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_7749543b15b24b71b581aaab",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_er38a7c9d2_blue\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_7b98a8f4c7b74666bcbd8b1a",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 16
+        },
+        {
+          "id": "call_cdbdc3a8f8cc4eab9025112e",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_7956f519249e48d581d3075b",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_bank_account_transactions_9173",
+            "arguments": "{\"account_id\": \"chk_er38a7c9d2_evergreen\"}"
+          },
+          "turn": 19
+        }
+      ],
+      "latency_ms": 117029.02,
+      "agent_prompt_tokens": 412609,
+      "agent_completion_tokens": 10235,
+      "user_prompt_tokens": 27696,
+      "user_completion_tokens": 242,
+      "total_tokens": 450782,
+      "estimated_cost_usd": 0.009748,
+      "error": null,
+      "agent_cached_tokens": 359552,
+      "user_cached_tokens": 22656,
+      "total_cached_tokens": 382208,
+      "cache_hit_rate_pct": 86.81,
+      "actual_billed_cost_usd": 0.009748,
+      "uncached_estimated_cost_usd": 0.025174,
+      "guard_triggers": [
+        {
+          "turn": 9,
+          "guard_type": "un_unlocked_discoverable_tool",
+          "tool_name": "call_discoverable_agent_tool",
+          "detail": "get_all_user_accounts_by_user_id_3847",
+          "recovered": true
+        }
+      ]
+    },
+    {
+      "task_id": "task_092",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_72238eae213446728c15af7c",
+          "name": "KB_search",
+          "arguments": {
+            "query": "PIN locked debit card how to unlock"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_ea9de1d31d554ebba260de5f",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "rachel.winters.realestate@gmail.com"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_182f71d44c0c41f0a580b93d",
+          "name": "get_user_information_by_id",
+          "arguments": {
+            "user_id": "rw42b8d3e1"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_2d57eb9152394a29a6f1d7a1",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get debit card accounts by user tool"
+          },
+          "turn": 5
+        },
+        {
+          "id": "call_143e598b92d347f2accdd765",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_all_user_accounts_by_user_id_3847 tool"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_ec6a6cb870e042ba9b4217b9",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_all_user_accounts_by_user_id_3847 how to call"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_23f994e19aa1415593820047",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_all_user_accounts_by_user_id_3847 call parameters"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_9c8e3edf507e4f33bcb814f7",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_all_user_accounts_by_user_id_3847 how to use agent tool"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_8d063c47616d4b87869fe9c6",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_b51527159f65401e8230aa37",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"rw42b8d3e1\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_5fe52cf4a3f2460790a77429",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get_debit_cards_by_account_id_7823 tool unlock call"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_e50fa9a0a33044f89d281b8f",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_fae86b52d4094de5b204700c",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_rw42b8d3e1_blue\"}"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_f890a166780f4431aeacea36",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_rw42b8d3e1_green\"}"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_b07b83c412d94eb69dde29ec",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_rw42b8d3e1_evergreen\"}"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_86f458866e354bfa93fa24dd",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_debit_cards_by_account_id_7823",
+            "arguments": "{\"account_id\": \"chk_rw42b8d3e1_lightblue\"}"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_2d2b3287c2874fecb945bf83",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 18
+        },
+        {
+          "id": "call_b3dcbcc3e5954bd599ab9f46",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Rachel Winters",
+            "user_id": "rw42b8d3e1",
+            "address": "4521 Colfax Avenue, Unit 8D, Denver, CO 80220",
+            "email": "rachel.winters.realestate@gmail.com",
+            "phone_number": "303-555-7291",
+            "date_of_birth": "06/18/1983",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 19
+        }
+      ],
+      "latency_ms": 81447.1,
+      "agent_prompt_tokens": 592989,
+      "agent_completion_tokens": 6565,
+      "user_prompt_tokens": 30929,
+      "user_completion_tokens": 237,
+      "total_tokens": 630720,
+      "estimated_cost_usd": 0.022231,
+      "error": null,
+      "agent_cached_tokens": 497280,
+      "user_cached_tokens": 26880,
+      "total_cached_tokens": 524160,
+      "cache_hit_rate_pct": 84.01,
+      "actual_billed_cost_usd": 0.022231,
+      "uncached_estimated_cost_usd": 0.031394,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_096",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 20,
+      "stopped_reason": "max_turns_reached",
+      "tool_calls": [
+        {
+          "id": "call_949b2e6c5235498dba068c2d",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Bronze savings account interest rate"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_f3b0c8db478f42929f8f7bf4",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus savings account interest rate"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_9968520ac7354dda8349a3ff",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Bronze savings account base APY rate"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_fac90320251540829eeb7297",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus savings account base APY rate"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_cbb338518c5743bfa3a652bc",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Bronze savings account APY rate percentage"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_5efbe187d0c64088abcad668",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus savings account APY rate percentage"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_6a0a9e3c7fc54eb39b7b1816",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Bronze Account savings interest rate 2.0%"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_4523d4e77fa24bd68c36bd8b",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus savings account features APY tiers balance"
+          },
+          "turn": 4
+        },
+        {
+          "id": "call_32ae893ff1f94b6b9d27b17e",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "naomi.ishikawa@outlook.com"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_c01b0cf0b23f4a47a8c4689e",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Naomi Ishikawa",
+            "user_id": "ni73k9m4p2",
+            "address": "1847 Pacific Heights Boulevard, Apt 14C, San Francisco, CA 94115",
+            "email": "naomi.ishikawa@outlook.com",
+            "phone_number": "415-555-8293",
+            "date_of_birth": "03/22/1973",
+            "time_verified": "2025-11-14 15:30:00 EST"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_805dcd278da84f94a411aac1",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "ni73k9m4p2"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_7dee4c900f4c4e198ecd7bec",
+          "name": "KB_search",
+          "arguments": {
+            "query": "get all user accounts savings checking bank accounts tool"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_018a8cb81c7d4426b9fea7ed",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_9cbf15bc88f44b4694706cb1",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"ni73k9m4p2\"}"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_eda1c6faf7794162bf66170e",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account base APY rate tier balance"
+          },
+          "turn": 13
+        },
+        {
+          "id": "call_c5c24c3a58354335b8d31498",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account base APY rate percentage tiers"
+          },
+          "turn": 14
+        },
+        {
+          "id": "call_5da57c5b19b14d8cb18e31c3",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings features complete guide APY rate"
+          },
+          "turn": 15
+        },
+        {
+          "id": "call_33a4004a4a4e4e75b10b676d",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings complete guide features interest rate tiers"
+          },
+          "turn": 16
+        },
+        {
+          "id": "call_12c54df430ba451487d6b493",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings base rate 5.0% 5.5% tier balance"
+          },
+          "turn": 17
+        },
+        {
+          "id": "call_b62ca4fe58f84184af27c7a0",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings personal base APY rate 5.0%"
+          },
+          "turn": 18
+        },
+        {
+          "id": "call_89971245206448adbcc5bb78",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings personal complete guide features APY rate tiers balance requirements"
+          },
+          "turn": 19
+        },
+        {
+          "id": "call_c3731bc67aff4cebba322361",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Plus Account savings base APY rate percentage complete guide features"
+          },
+          "turn": 20
+        }
+      ],
+      "latency_ms": 105226.09,
+      "agent_prompt_tokens": 814735,
+      "agent_completion_tokens": 5437,
+      "user_prompt_tokens": 16971,
+      "user_completion_tokens": 312,
+      "total_tokens": 837455,
+      "estimated_cost_usd": 0.030387,
+      "error": null,
+      "agent_cached_tokens": 672000,
+      "user_cached_tokens": 14336,
+      "total_cached_tokens": 686336,
+      "cache_hit_rate_pct": 82.52,
+      "actual_billed_cost_usd": 0.030387,
+      "uncached_estimated_cost_usd": 0.032436,
+      "guard_triggers": []
+    },
+    {
+      "task_id": "task_098",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 15,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "call_c703d9e4dc804ccf98ced777",
+          "name": "KB_search",
+          "arguments": {
+            "query": "referral program bonus accounts"
+          },
+          "turn": 1
+        },
+        {
+          "id": "call_aa968849f2984bc09810bfff",
+          "name": "KB_search",
+          "arguments": {
+            "query": "checking account types opening deposit requirements referral"
+          },
+          "turn": 2
+        },
+        {
+          "id": "call_488b94eb69c548f39bb98f36",
+          "name": "KB_search",
+          "arguments": {
+            "query": "checking account types list all accounts opening requirements"
+          },
+          "turn": 3
+        },
+        {
+          "id": "call_04d3198ab10349db9699bc81",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "joonho.park@gmail.com"
+          },
+          "turn": 6
+        },
+        {
+          "id": "call_04a4658245eb405b8c969073",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Park Joon-ho",
+            "user_id": "pj94k7x3m2",
+            "address": "847 Oak Street, Apt 12, Portland, OR 97201",
+            "email": "joonho.park@gmail.com",
+            "phone_number": "503-555-8847",
+            "date_of_birth": "03/22/1994",
+            "time_verified": "2025-11-14 10:30:00 EST"
+          },
+          "turn": 7
+        },
+        {
+          "id": "call_2c297092ff0e4e2db800ca04",
+          "name": "get_credit_card_accounts_by_user",
+          "arguments": {
+            "user_id": "pj94k7x3m2"
+          },
+          "turn": 8
+        },
+        {
+          "id": "call_5c30e043c14a421b83417134",
+          "name": "unlock_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847"
+          },
+          "turn": 9
+        },
+        {
+          "id": "call_f05e79a2446942ed80979f83",
+          "name": "call_discoverable_agent_tool",
+          "arguments": {
+            "agent_tool_name": "get_all_user_accounts_by_user_id_3847",
+            "arguments": "{\"user_id\": \"pj94k7x3m2\"}"
+          },
+          "turn": 10
+        },
+        {
+          "id": "call_a80816fbf72f4c1f8b476504",
+          "name": "give_discoverable_user_tool",
+          "arguments": {
+            "discoverable_tool_name": "navigate_to_section",
+            "arguments": "{\"section\": \"referral center\"}"
+          },
+          "turn": 11
+        },
+        {
+          "id": "call_75a3990e5ce9448583c9b462",
+          "name": "KB_search",
+          "arguments": {
+            "query": "generate referral link mobile app online banking portal customer action"
+          },
+          "turn": 12
+        },
+        {
+          "id": "call_b7738a079fde4260a1888788",
+          "name": "KB_search",
+          "arguments": {
+            "query": "checking account referral link generate tool user action"
+          },
+          "turn": 13
+        }
+      ],
+      "latency_ms": 76457.77,
+      "agent_prompt_tokens": 248607,
+      "agent_completion_tokens": 6343,
+      "user_prompt_tokens": 12695,
+      "user_completion_tokens": 244,
+      "total_tokens": 267889,
+      "estimated_cost_usd": 0.006142,
+      "error": null,
+      "agent_cached_tokens": 195456,
+      "user_cached_tokens": 9728,
+      "total_cached_tokens": 205184,
+      "cache_hit_rate_pct": 78.52,
+      "actual_billed_cost_usd": 0.006142,
+      "uncached_estimated_cost_usd": 0.013751,
+      "guard_triggers": []
+    }
+  ],
+  "role": "candidate_eval",
+  "user_llm_args": {
+    "temperature": 0.0
+  },
+  "tasks_scheduled": 20,
+  "agent_features": {
+    "tool_protocol_grounding": true,
+    "unknown_tool_recovery": true,
+    "un_unlocked_tool_guard": true,
+    "duplicate_mutating_guard": true,
+    "duplicate_search_blocker": false,
+    "consecutive_search_cap": 0,
+    "unlock_tool_name": "unlock_discoverable_agent_tool",
+    "call_tool_name": "call_discoverable_agent_tool",
+    "discoverable_tool_arg": "agent_tool_name",
+    "search_tool_names": [
+      "KB_search",
+      "grep",
+      "KB_search_bm25",
+      "KB_search_dense"
+    ]
+  },
+  "total_prompt_tokens": 7629189,
+  "total_cached_tokens": 6197120,
+  "cache_hit_rate_pct": 81.23,
+  "total_actual_billed_cost_usd": 0.2443,
+  "total_uncached_estimated_cost_usd": 0.414607,
+  "guard_triggers_total": 3,
+  "guard_triggers_recovered": 3,
+  "guard_triggers_by_type": {
+    "direct_unknown_tool": 2,
+    "un_unlocked_discoverable_tool": 1
+  }
+}
