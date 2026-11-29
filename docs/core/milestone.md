@@ -1,48 +1,60 @@
-# Active Milestone — `milestone-1`
+# Active Milestone — `milestone-2`
 
-**Title:** Simulator Speed Calibration, Clean Dev Baseline (B0), Oracle Diagnostic & Failure Taxonomy  
-**Status:** `done`  
+**Title:** Isolated Dev Ablations, Harness Guardrails & Evidence-Based Selection  
+**Status:** `in_progress`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
 - `uv run pytest -v`
 
-## Strict M1 Non-Goals & Firewall Rules
-- **Unchanged Baseline Agent (`B0`):** `src/agent_core/` (`BaselineBankingAgent` and `LiteLLMClient`) remained untouched and identical to M0.
-- **`held_out` Firewall:** Executed ONLY on `smoke` (calibration) and `dev` (`20` tasks). Zero `held_out` tasks were inspected, logged, or executed.
-- **Zero `required_documents` Leakage:** `bm25` runs passed `task=None` into `tau2` environment construction; `required_documents` were read strictly offline in `src/eval_harness/diagnostics.py` after runs completed.
-
-## Verified `NL_ASSERTION` Audit Finding
-- Across the 97 `banking_knowledge` tasks in `tau2-bench` `v1.0.1`, the single `["DB", "NL_ASSERTION"]` task landed in neither `dev` (`0`) nor `held_out` (`0`) nor `smoke` (`0`) — it remains in the unassigned pool (`1`). No `NL_ASSERTION` LLM judge runs during `dev` or `held_out` evaluations, and upstream `tau2-bench` required zero patching.
+## Strict M2 Rules & Control Variables
+- **Zero Overfitting / Zero Hardcoded Banking Rules:** Never mention banking document IDs or specific banking policy rules inside system prompts or Python guardrails, and never encode banking-specific `if/else` tool preconditions. Every guardrail in `src/agent_core/` must remain 100% domain-agnostic.
+- **Fixed Control Variables (Apples-to-Apples vs. `B0`):** Keep `agent_llm="openrouter/qwen/qwen3.7-flash"`, `user_llm="openrouter/openai/gpt-4.1-mini"` (`temperature=0.0`), `validate_communication=False`, `split="dev"` (20 tasks), `num_trials=1`, `seed=42`, and `max_turns=20` fixed across `B1`, `B2`, `B3`, and `B4`. Each config uses `budget.max_run_cost_usd="2.00"`.
+- **Strict `held_out` Firewall:** Never touch, run, or inspect any of the 30 `held_out` tasks.
+- **Architecture Boundary:** Keep `src/agent_core/` free of any `tau2` or `eval_harness` imports (`tests/test_architecture_boundary.py` must pass).
 
 ---
 
 ## Feature Contracts
 
-### `M1-1`: Canonical M1 Specs & Architecture Overview
+### `M2-1`: Canonical M2 Specs & Guardrail Architecture
 - **Type:** `planning`
 - **Status:** `done`
 - **Route:** `["architect-planner"]`
-- **Outcome:** Defined `milestone-1` feature contracts in `docs/core/milestone.md`, updated `docs/core/roadmap.md`, recorded the verified `NL_ASSERTION` split audit, and added the System Overview and Mermaid diagram to `docs/core/architecture.md`.
-- **Durable Evidence:** `docs/core/{milestone,roadmap,architecture}.md` (`6e55a12`).
+- **Scope:** Replace completed `milestone-1` spec in `docs/core/milestone.md` with `milestone-2` feature contracts (`M2-1` through `M2-4`), mark M2 `in_progress` in `docs/core/roadmap.md`, and document cached cost accounting plus modular domain-agnostic guardrails in `docs/core/architecture.md`.
+- **Acceptance Criteria:** `M2-1-01` (feature contracts and strict M2 rules defined), `M2-1-02` (`architecture.md` reflects current components and planned M2 guardrails).
+- **Durable Evidence:** `docs/core/{milestone,roadmap,architecture}.md`.
 
-### `M1-2`: Evaluation Plumbing, Configs & Offline Diagnostics
+### `M2-2`: Cached Cost Accounting, Modular Guardrails & Isolated Ablation Configs
 - **Type:** `build`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Added `user_llm_args` config support (`drop_params=True` and GPT-5 `temperature` omission when `reasoning_effort` is set), `golden_retrieval` (`role: "diagnostic_oracle"`) validation, atomic per-task persistence and `--resume-dir` / `--task-ids` / `--user-llm-args` / `--run-id` CLI flags in `runner.py`, offline trace/recall/2×2 analyzer `src/eval_harness/diagnostics.py`, M1 configs (`configs/m1_dev_b0_bm25.json`, `configs/m1_dev_oracle_golden.json`), and offline `pytest` coverage (`18/18` pass).
-- **Durable Evidence:** `src/eval_harness/{config,manifest,runner,diagnostics}.py`, `configs/m1_dev_*.json`, `tests/test_*.py` (`74b56e3`).
+- **Scope:**
+  1. **Cached Cost Accounting:** Capture OpenRouter `usage.cost` and `cached_tokens` (`prompt_tokens_details.cached_tokens`) across agent and user simulator calls, logging both `actual_billed_cost_usd` (OpenRouter truth with safe list-price fallback) and `uncached_estimated_cost_usd` (list-price upper bound), plus `cache_hit_rate_pct` in traces, manifests, and `diagnostics.py`.
+  2. **Modular Feature Flags:** Introduce domain-agnostic `AgentFeatureConfig` in `src/agent_core/` wired from `RunConfig.agent_features` so `B0` stays 100% reproducible when all flags are off.
+  3. **Candidate `B1` Module (Tool Protocol & Grounding):** Domain-agnostic prompt grounding (`tool_protocol_grounding`) plus Python recovery guards (`unknown_tool_recovery`, `un_unlocked_tool_guard`, `duplicate_mutating_guard`) with `guard_triggers` (count, type, recovery status) logged in traces/manifests.
+  4. **Candidate `B2` Module (Search-Loop Breaker):** Domain-agnostic `duplicate_search_blocker` (normalized query deduplication) and `consecutive_search_cap` (default `4` consecutive search-only turns before structured nudge) with intervention logging.
+  5. **Candidate `B3` Support (`bm25_grep`):** Enable `bm25_grep` in `eval_harness/config.py` and update `eval_harness/diagnostics.py` so both `KB_search` and `grep` document hits count toward `required_documents` recall.
+  6. **Isolated Configs & Offline Tests:** Add `configs/m2_dev_b1_tool_guard.json`, `configs/m2_dev_b2_search_breaker.json`, `configs/m2_dev_b3_bm25_grep.json` and comprehensive offline `pytest` coverage.
+- **Acceptance Criteria:** `M2-2-01` (OpenRouter cost & cache parsing + list-price fallback tested), `M2-2-02` (B1 guards + false-block/recovery logging tested), `M2-2-03` (B2 duplicate search & consecutive cap tested), `M2-2-04` (B3 `bm25_grep` recall extraction tested), `M2-2-05` (`test_architecture_boundary.py`, `ruff`, and full `pytest` pass).
+- **Durable Evidence:** `src/agent_core/*`, `src/eval_harness/*`, `configs/m2_dev_b{1,2,3}_*.json`, `tests/test_*.py`.
 
-### `M1-3`: Speed Calibration, B0 Dev Baseline, Oracle Diagnostic & Failure Taxonomy
+### `M2-3`: Isolated Dev Ablations (`B1`–`B3`), Evidence-Based Selection & `B4` Run
 - **Type:** `verification-only`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["tdd-loop"]`
-- **Outcome:** Calibrated `user_llm` on `task_034` and `task_098` (`gpt-5-nano` `reasoning_effort="low"` cut tokens 82–93% but dropped `request_human_agent_transfer` on `task_034` and role-flipped on `task_098`; switched `user_llm` to `openrouter/openai/gpt-4.1-mini` at `temperature=0.0` and aligned `Orchestrator(..., validate_communication=False)` to upstream `tau2`, cutting user tokens 97.5%–97.8% and latency 47.5%–74.7% with clean tool/stop adherence). Executed 20-task `dev` `B0 (bm25)` (`1/20` pass [`5.0%`], `33.62%` mean doc recall, `13/20` max-turn hits, `$0.448542`) and `Oracle (golden_retrieval)` (`4/20` pass [`20.0%`], `$0.339412`), classified all `19` B0 failures in `docs/m1_baseline_and_diagnostic.md`, and archived sanitized sample manifests. Total M1 USD spend: `$0.859707`.
-- **Durable Evidence:** `docs/m1_baseline_and_diagnostic.md`, `artifacts/samples/m1_dev_b0_bm25_manifest.sample.json`, `artifacts/samples/m1_dev_oracle_golden_manifest.sample.json` (`42b7eed`).
+- **Scope:**
+  - Execute `B1`, `B2`, and `B3` independently on all `20` `dev` tasks (`max_turns=20`, `seed=42`, `num_trials=1`).
+  - Compare `B0` vs. `B1` vs. `B2` vs. `B3` side-by-side (`pass^1`, doc recall, `max_turns` hits, guardrail triggers & false blocks, latency, tokens, cache hit rate %, actual billed vs. uncached USD cost).
+  - Select **only** winning modules into `configs/m2_dev_b4_combined.json`, explicitly pruning non-beneficial/regressing modules, and run `B4` on the `20` `dev` tasks.
+  - Publish plain-English `docs/m2_ablation_report.md` with side-by-side comparison, per-task flip analysis, false-block review, pruning rationale, and `max_turns=20` assessment; save sanitized sample manifests under `artifacts/samples/`.
+- **Acceptance Criteria:** `M2-3-01` (`B1`–`B3` executed on `20` `dev` tasks), `M2-3-02` (evidence-based `B4` config created and executed on `20` `dev` tasks), `M2-3-03` (`docs/m2_ablation_report.md` and sanitized sample manifests committed).
+- **Durable Evidence:** `configs/m2_dev_b4_combined.json`, `docs/m2_ablation_report.md`, `artifacts/samples/m2_dev_*.sample.json`.
 
-### `M1-4`: Milestone 1 Closure & Canonical Reconciliation
+### `M2-4`: Milestone 2 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconciled `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M1 metrics, dropped `(Planned)` markers on implemented M1 components, cleaned up `.sdd/` state, and verified final read-only `ruff` and `pytest` passes.
+- **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2 metrics and active guardrails (dropping `(Planned)` styling on built M2 components), verify final `ruff` and `pytest` passes, and purge `.sdd/` handoff state.
+- **Acceptance Criteria:** `M2-4-01` (canonical docs match verified M2 code and ablation metrics), `M2-4-02` (read-only `ruff` and `pytest` pass, `.sdd/active/milestone-2/` cleaned).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.

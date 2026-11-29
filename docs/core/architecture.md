@@ -14,7 +14,7 @@ flowchart LR
     ADP --> TAU["tau2-bench v1.0.1 (bm25 / golden_retrieval)"]
     RUN --> ART["artifacts/runs/ (manifest + traces)"]
     ART --> DIAG["eval_harness/diagnostics.py"]
-    CORE -.-> GRD["M2 Guardrails (Planned)"]
+    CORE -.-> GRD["agent_core/guardrails.py (Planned)"]
 
     classDef planned stroke-dasharray: 5 5;
     class GRD planned;
