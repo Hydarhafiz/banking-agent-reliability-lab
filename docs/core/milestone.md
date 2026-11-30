@@ -27,8 +27,9 @@
 
 ### `M2.5-2`: Independent `orchestrator_max_steps`, Search-Cap Backoff & `B0_40` / `B5` Configs
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
+- **Outcome:** Wired `orchestrator_max_steps` (`200` default, `--orchestrator-max-steps` CLI override) independently from `max_turns` across `config.py`, `manifest.py`, and `runner.py`; refined `consecutive_search_cap` with active-schema non-search tool hints and `search_cap_backoff_blocks=2` soft backoff while keeping `duplicate_search_blocker` unconditional and `B1` Python-only guards independent from `tool_protocol_grounding`; added `configs/m25_dev_b0_40turns.json` and `configs/m25_dev_b5_refined.json`; `ruff format/check` and `29/29` offline `pytest` pass.
 - **Scope:**
   1. **Separate `max_turns` vs. `tau2` Orchestrator `max_steps`:** Expose and wire `orchestrator_max_steps` (default `200`, matching upstream `tau2-bench v1.0.1` `DEFAULT_MAX_STEPS`) across `eval_harness/config.py`, `eval_harness/manifest.py`, and `eval_harness/runner.py` independently from `agent_core`'s `max_turns` (`40`).
   2. **Refine Search-Loop Breaker (Domain-Agnostic):** Keep `duplicate_search_blocker` unconditional; update `consecutive_search_cap` in `src/agent_core/` to list currently available non-search tools from active `ToolSpec` schema and apply a configurable soft backoff (`search_cap_backoff_blocks`, default `2`) allowing `1` fresh non-duplicate search after consecutive cap blocks before re-arming the cap; keep `B1` Python-only tool guards (`unknown_tool_recovery`, `un_unlocked_tool_guard`, `duplicate_mutating_guard`) cleanly toggleable independently from `tool_protocol_grounding`.

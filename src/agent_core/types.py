@@ -98,6 +98,7 @@ class AgentFeatureConfig:
     duplicate_mutating_guard: bool = False
     duplicate_search_blocker: bool = False
     consecutive_search_cap: int = 0
+    search_cap_backoff_blocks: int = 2
     unlock_tool_name: str = "unlock_discoverable_agent_tool"
     call_tool_name: str = "call_discoverable_agent_tool"
     discoverable_tool_arg: str = "agent_tool_name"
@@ -107,6 +108,11 @@ class AgentFeatureConfig:
         if self.consecutive_search_cap < 0:
             raise ValueError(
                 f"consecutive_search_cap must be non-negative, got {self.consecutive_search_cap}"
+            )
+        if self.search_cap_backoff_blocks < 0:
+            raise ValueError(
+                "search_cap_backoff_blocks must be non-negative, "
+                f"got {self.search_cap_backoff_blocks}"
             )
 
     @property
@@ -132,6 +138,8 @@ class AgentFeatureConfig:
             if raw_search_names is not None
             else DEFAULT_SEARCH_TOOL_NAMES
         )
+        raw_backoff = raw.get("search_cap_backoff_blocks")
+        search_cap_backoff_blocks = 2 if raw_backoff is None else int(raw_backoff)
         return cls(
             tool_protocol_grounding=bool(raw.get("tool_protocol_grounding", False)),
             unknown_tool_recovery=bool(raw.get("unknown_tool_recovery", False)),
@@ -139,6 +147,7 @@ class AgentFeatureConfig:
             duplicate_mutating_guard=bool(raw.get("duplicate_mutating_guard", False)),
             duplicate_search_blocker=bool(raw.get("duplicate_search_blocker", False)),
             consecutive_search_cap=int(raw.get("consecutive_search_cap", 0) or 0),
+            search_cap_backoff_blocks=search_cap_backoff_blocks,
             unlock_tool_name=str(raw.get("unlock_tool_name", "unlock_discoverable_agent_tool")),
             call_tool_name=str(raw.get("call_tool_name", "call_discoverable_agent_tool")),
             discoverable_tool_arg=str(raw.get("discoverable_tool_arg", "agent_tool_name")),
@@ -154,6 +163,7 @@ class AgentFeatureConfig:
             "duplicate_mutating_guard": self.duplicate_mutating_guard,
             "duplicate_search_blocker": self.duplicate_search_blocker,
             "consecutive_search_cap": self.consecutive_search_cap,
+            "search_cap_backoff_blocks": self.search_cap_backoff_blocks,
             "unlock_tool_name": self.unlock_tool_name,
             "call_tool_name": self.call_tool_name,
             "discoverable_tool_arg": self.discoverable_tool_arg,
@@ -193,5 +203,6 @@ class AgentState:
     last_executed_mutating_call: tuple[str, str] | None = None
     seen_search_keys: set[tuple[str, str]] = field(default_factory=set)
     consecutive_search_turns: int = 0
+    consecutive_search_cap_blocks: int = 0
     guard_triggers: list[GuardTrigger] = field(default_factory=list)
     pending_recovery_indices: list[int] = field(default_factory=list)

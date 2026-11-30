@@ -18,6 +18,7 @@ from eval_harness.splits import EXECUTABLE_SPLITS, PROTECTED_SPLIT, HeldOutFirew
 
 SUPPORTED_RETRIEVAL_CONFIGS = frozenset({"bm25", "bm25_grep", "golden_retrieval"})
 ALLOWED_RUN_ROLES = frozenset({"candidate_eval", "diagnostic_oracle", "calibration"})
+DEFAULT_ORCHESTRATOR_MAX_STEPS = 200
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class RunConfig:
     role: str = "candidate_eval"
     user_llm_args: dict[str, Any] = field(default_factory=dict)
     agent_features: AgentFeatureConfig = field(default_factory=AgentFeatureConfig)
+    orchestrator_max_steps: int = DEFAULT_ORCHESTRATOR_MAX_STEPS
 
 
 def _validate_model_slug(slug: str, role: str) -> str:
@@ -138,6 +140,12 @@ def load_run_config(path: Path) -> RunConfig:
     num_trials = int(raw.get("num_trials", 1))
     seed = int(raw.get("seed", 42))
     max_turns = int(raw["max_turns"])
+    raw_orchestrator_steps = raw.get("orchestrator_max_steps")
+    orchestrator_max_steps = (
+        DEFAULT_ORCHESTRATOR_MAX_STEPS
+        if raw_orchestrator_steps is None
+        else int(raw_orchestrator_steps)
+    )
     max_errors = int(raw.get("max_errors", 10))
     temperature = float(raw.get("temperature", 0.0))
 
@@ -153,6 +161,8 @@ def load_run_config(path: Path) -> RunConfig:
         raise ValueError(f"num_trials must be positive, got {num_trials}")
     if max_turns <= 0:
         raise ValueError(f"max_turns must be positive, got {max_turns}")
+    if orchestrator_max_steps <= 0:
+        raise ValueError(f"orchestrator_max_steps must be positive, got {orchestrator_max_steps}")
     if max_errors <= 0:
         raise ValueError(f"max_errors must be positive, got {max_errors}")
 
@@ -203,6 +213,7 @@ def load_run_config(path: Path) -> RunConfig:
         role=role,
         user_llm_args=user_llm_args,
         agent_features=agent_features,
+        orchestrator_max_steps=orchestrator_max_steps,
     )
 
 

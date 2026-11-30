@@ -38,6 +38,16 @@ class BlockedToolResult:
     trigger: GuardTrigger
 
 
+@dataclass(frozen=True)
+class GuardEvaluationResult:
+    """Outcome of evaluating a turn's tool calls against active guardrails."""
+
+    allowed_calls: list[ToolCall]
+    blocked_results: list[BlockedToolResult]
+    search_cap_blocked: bool = False
+    search_cap_backoff_used: bool = False
+
+
 def canonicalize_value(value: Any) -> Any:
     """Recursively normalize dicts, lists, and JSON-encoded strings for comparison."""
     if isinstance(value, Mapping):
@@ -115,16 +125,34 @@ def _format_unknown_tool_message(
     return f"Error: '{tool_name}' is not in your active tool schema. Available tools: {available}."
 
 
+def _format_search_cap_message(
+    consecutive_search_turns: int,
+    *,
+    non_search_tools: Sequence[str],
+) -> str:
+    non_search_hint = (
+        f" Available non-search tools: {', '.join(non_search_tools)}." if non_search_tools else ""
+    )
+    return (
+        f"Search-loop limit reached: you have made {consecutive_search_turns} "
+        f"consecutive search-only turns with no read tool, action tool, or customer reply."
+        f"{non_search_hint} "
+        f"Review the documents already retrieved in context, call an available read/action tool "
+        f"to check live records or execute the next required step, or respond to the customer."
+    )
+
+
 def evaluate_tool_calls(
     tool_calls: Sequence[ToolCall],
     *,
     state: AgentState,
     tool_specs: Mapping[str, ToolSpec],
     features: AgentFeatureConfig,
-) -> tuple[list[ToolCall], list[BlockedToolResult]]:
+) -> GuardEvaluationResult:
     """Evaluate a turn's tool calls against enabled domain-agnostic guardrails."""
     active_tool_names = set(tool_specs.keys())
     search_tool_names = set(features.search_tool_names)
+    non_search_tools = sorted(name for name in active_tool_names if name not in search_tool_names)
     allowed: list[ToolCall] = []
     blocked: list[BlockedToolResult] = []
 
@@ -134,11 +162,22 @@ def evaluate_tool_calls(
     is_search_only_turn = bool(tool_calls) and all(
         tc.name in search_tool_names for tc in tool_calls
     )
-    search_cap_triggered = (
+    search_cap_armed = (
         features.consecutive_search_cap > 0
         and is_search_only_turn
         and state.consecutive_search_turns >= features.consecutive_search_cap
     )
+    backoff_allowance = (
+        1
+        if (
+            search_cap_armed
+            and features.search_cap_backoff_blocks > 0
+            and state.consecutive_search_cap_blocks >= features.search_cap_backoff_blocks
+        )
+        else 0
+    )
+    search_cap_blocked = False
+    search_cap_backoff_used = False
 
     for tc in tool_calls:
         if features.unknown_tool_recovery and tc.name not in active_tool_names:
@@ -225,13 +264,16 @@ def evaluate_tool_calls(
                 continue
             batch_search_keys.add(search_key)
 
-        if search_cap_triggered:
-            msg = (
-                f"Search-loop limit reached: you have made {state.consecutive_search_turns} "
-                f"consecutive search-only turns with no read tool, action tool, or customer reply. "
-                f"Review the documents already retrieved in context, read live records or execute "
-                f"the next required action, or respond to the customer. If you still need a "
-                f"search later, use narrower specific terms after making progress."
+        if search_cap_armed:
+            if backoff_allowance > 0:
+                backoff_allowance -= 1
+                search_cap_backoff_used = True
+                allowed.append(tc)
+                continue
+            search_cap_blocked = True
+            msg = _format_search_cap_message(
+                state.consecutive_search_turns,
+                non_search_tools=non_search_tools,
             )
             search_key = normalize_search_query(tc.name, tc.arguments)
             blocked.append(
@@ -242,7 +284,11 @@ def evaluate_tool_calls(
                         turn=state.turn_count,
                         guard_type="consecutive_search_cap",
                         tool_name=tc.name,
-                        detail=f"consecutive_turns={state.consecutive_search_turns};query={search_key[1]}",
+                        detail=(
+                            f"consecutive_turns={state.consecutive_search_turns};"
+                            f"backoff_blocks={state.consecutive_search_cap_blocks};"
+                            f"query={search_key[1]}"
+                        ),
                     ),
                 )
             )
@@ -250,7 +296,12 @@ def evaluate_tool_calls(
 
         allowed.append(tc)
 
-    return allowed, blocked
+    return GuardEvaluationResult(
+        allowed_calls=allowed,
+        blocked_results=blocked,
+        search_cap_blocked=search_cap_blocked,
+        search_cap_backoff_used=search_cap_backoff_used,
+    )
 
 
 def apply_incoming_messages(
@@ -264,6 +315,7 @@ def apply_incoming_messages(
     for msg in incoming_list:
         if msg.role == "user":
             state.consecutive_search_turns = 0
+            state.consecutive_search_cap_blocks = 0
             state.last_executed_mutating_call = None
             continue
 

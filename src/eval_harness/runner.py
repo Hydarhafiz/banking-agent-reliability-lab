@@ -11,7 +11,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -313,6 +313,7 @@ def _build_manifest(
         guard_triggers_total=len(all_triggers),
         guard_triggers_recovered=sum(1 for gt in all_triggers if gt.recovered),
         guard_triggers_by_type=triggers_by_type,
+        orchestrator_max_steps=run_config.orchestrator_max_steps,
     )
 
 
@@ -403,7 +404,7 @@ def _build_tau2_task_executor(
             user=user_sim,
             environment=env,
             task=task,
-            max_steps=run_config.max_turns * 3,
+            max_steps=run_config.orchestrator_max_steps,
             max_errors=run_config.max_errors,
             seed=run_config.seed,
             # Match tau2 TextRunConfig.enforce_communication_protocol=False default so user
@@ -757,12 +758,24 @@ def main() -> int:
         default=None,
         help="Optional JSON object overriding user_llm_args.",
     )
+    parser.add_argument(
+        "--orchestrator-max-steps",
+        type=int,
+        default=None,
+        help="Optional override for tau2 Orchestrator max_steps (default from config or 200).",
+    )
     args = parser.parse_args()
 
     repo_root = _resolve_repo_root()
     bootstrap_runtime_env(repo_root)
 
     run_config = load_run_config(args.config)
+    if args.orchestrator_max_steps is not None:
+        if args.orchestrator_max_steps <= 0:
+            raise ValueError(
+                f"--orchestrator-max-steps must be positive, got {args.orchestrator_max_steps}"
+            )
+        run_config = replace(run_config, orchestrator_max_steps=args.orchestrator_max_steps)
     split_manifest = load_task_splits(run_config.splits_file)
     split_task_ids = select_task_ids(split_manifest, run_config.split)
     requested_ids = args.task_ids.split(",") if args.task_ids else None

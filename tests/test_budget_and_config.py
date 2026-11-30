@@ -203,3 +203,42 @@ def test_committed_m2_ablation_configs_validate_control_variables_and_isolation(
     assert b4.agent_features.duplicate_mutating_guard is False
     assert b4.agent_features.duplicate_search_blocker is True
     assert b4.agent_features.consecutive_search_cap == 4
+
+
+def test_committed_m25_configs_and_orchestrator_max_steps_validation(tmp_path: Path) -> None:
+    b0_40 = load_run_config(Path("configs/m25_dev_b0_40turns.json"))
+    b5 = load_run_config(Path("configs/m25_dev_b5_refined.json"))
+
+    for cfg in (b0_40, b5):
+        assert cfg.retrieval_config == "bm25"
+        assert cfg.split == "dev"
+        assert cfg.num_trials == 1
+        assert cfg.seed == 42
+        assert cfg.max_turns == 40
+        assert cfg.orchestrator_max_steps == 200
+        assert cfg.agent_llm == "openrouter/qwen/qwen3.7-flash"
+        assert cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
+        assert cfg.user_llm_args == {"temperature": 0.0}
+        assert cfg.budget.max_run_cost_usd == Decimal("2.00")
+
+    assert b0_40.agent_features.tool_protocol_grounding is False
+    assert b0_40.agent_features.has_any_guardrail is False
+
+    assert b5.agent_features.tool_protocol_grounding is False
+    assert b5.agent_features.unknown_tool_recovery is True
+    assert b5.agent_features.un_unlocked_tool_guard is True
+    assert b5.agent_features.duplicate_mutating_guard is True
+    assert b5.agent_features.duplicate_search_blocker is True
+    assert b5.agent_features.consecutive_search_cap == 4
+    assert b5.agent_features.search_cap_backoff_blocks == 2
+
+    # Omitting orchestrator_max_steps defaults to upstream tau2 DEFAULT_MAX_STEPS (200)
+    m1_b0 = load_run_config(Path("configs/m1_dev_b0_bm25.json"))
+    assert m1_b0.orchestrator_max_steps == 200
+
+    bad_steps = json.loads(Path("configs/m25_dev_b5_refined.json").read_text(encoding="utf-8"))
+    bad_steps["orchestrator_max_steps"] = 0
+    bad_steps_path = tmp_path / "bad_steps.json"
+    bad_steps_path.write_text(json.dumps(bad_steps), encoding="utf-8")
+    with pytest.raises(ValueError, match="orchestrator_max_steps"):
+        load_run_config(bad_steps_path)

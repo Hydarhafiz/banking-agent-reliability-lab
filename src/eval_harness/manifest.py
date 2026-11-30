@@ -122,6 +122,7 @@ class RunManifest:
     guard_triggers_total: int = 0
     guard_triggers_recovered: int = 0
     guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
+    orchestrator_max_steps: int = 200
 
 
 def build_decimal_cost_float(amount: Decimal) -> float:

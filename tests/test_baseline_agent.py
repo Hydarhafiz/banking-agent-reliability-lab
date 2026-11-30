@@ -507,3 +507,202 @@ def test_b2_duplicate_search_blocker_and_consecutive_search_cap() -> None:
     assert state.consecutive_search_turns == 0
     assert state.guard_triggers[1].guard_type == "consecutive_search_cap"
     assert state.guard_triggers[1].recovered is True
+
+
+def test_b2_search_cap_backoff_non_search_hint_and_unconditional_duplicate_block() -> None:
+    b5 = AgentFeatureConfig(
+        tool_protocol_grounding=False,
+        unknown_tool_recovery=True,
+        un_unlocked_tool_guard=True,
+        duplicate_mutating_guard=True,
+        duplicate_search_blocker=True,
+        consecutive_search_cap=4,
+        search_cap_backoff_blocks=2,
+    )
+    fake_llm = FakeLLMClient(
+        [
+            # Turns 1-4: 4 distinct searches fill cap=4
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="s1", name="KB_search", arguments={"query": "wire fee"}),),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="s2", name="KB_search", arguments={"query": "atm fee"}),),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="s3", name="grep", arguments={"pattern": "tier"}),),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="s4", name="KB_search", arguments={"query": "routing code"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 5: 1st cap block (fresh query) -> lists non-search tools
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="s5", name="KB_search", arguments={"query": "monthly fee"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 6: 2nd consecutive cap block (fresh query)
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="s6", name="KB_search", arguments={"query": "card fee"}),),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 7: duplicate query ("Fee Wire") must STILL be blocked unconditionally
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="s_dup", name="KB_search", arguments={"query": "Fee Wire"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 8: brand-new non-duplicate query allowed via backoff (1 fresh search)
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="s7", name="KB_search", arguments={"query": "wire limit"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 9: cap re-armed -> next fresh search blocked again
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="s8", name="KB_search", arguments={"query": "foreign fee"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            # Turn 10: agent finally calls a non-search tool, resetting search counters
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="r1", name="get_record", arguments={"id": "u1"}),),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent = BaselineBankingAgent(
+        llm_client=fake_llm,
+        tools=_protocol_tools(),
+        domain_policy="Policy",
+        max_turns=15,
+        features=b5,
+    )
+    state = agent.init_state()
+
+    reply, state = agent.step(AgentMessage(role="user", content="Help"), state)
+    assert reply.tool_calls[0].id == "s1"
+    reply, state = agent.step(AgentMessage(role="tool", tool_call_id="s1", content="Doc 1"), state)
+    assert reply.tool_calls[0].id == "s2"
+    reply, state = agent.step(AgentMessage(role="tool", tool_call_id="s2", content="Doc 2"), state)
+    assert reply.tool_calls[0].id == "s3"
+    reply, state = agent.step(AgentMessage(role="tool", tool_call_id="s3", content="Doc 3"), state)
+    assert reply.tool_calls[0].id == "s4"
+
+    # After s4: s5 (cap #1), s6 (cap #2), s_dup (duplicate_search), then s7 (backoff allowed!)
+    reply, state = agent.step(AgentMessage(role="tool", tool_call_id="s4", content="Doc 4"), state)
+    assert [tc.id for tc in reply.tool_calls] == ["s7"]
+    assert state.consecutive_search_cap_blocks == 0
+    assert state.consecutive_search_turns == 5
+    assert [gt.guard_type for gt in state.guard_triggers] == [
+        "consecutive_search_cap",
+        "consecutive_search_cap",
+        "duplicate_search",
+    ]
+    # Verify non-search tools from active schema are listed in the cap recovery message
+    cap_tool_msgs = [
+        m for m in state.messages if m.role == "tool" and m.tool_call_id in {"s5", "s6"}
+    ]
+    assert len(cap_tool_msgs) == 2
+    for cap_msg in cap_tool_msgs:
+        content = cap_msg.content or ""
+        assert "Available non-search tools:" in content
+        assert "get_record" in content
+        assert "write_action" in content
+        assert "KB_search" not in content.split("Available non-search tools:")[1].split(".")[0]
+
+    # After s7 executes: s8 hits re-armed cap, then r1 executes and resets counters
+    reply, state = agent.step(AgentMessage(role="tool", tool_call_id="s7", content="Doc 7"), state)
+    assert [tc.id for tc in reply.tool_calls] == ["r1"]
+    assert state.guard_triggers[-1].guard_type == "consecutive_search_cap"
+    assert state.consecutive_search_turns == 0
+    assert state.consecutive_search_cap_blocks == 0
+
+
+def test_python_only_tool_guards_work_independently_from_prompt_grounding() -> None:
+    python_only = AgentFeatureConfig(
+        tool_protocol_grounding=False,
+        unknown_tool_recovery=True,
+        un_unlocked_tool_guard=True,
+        duplicate_mutating_guard=True,
+    )
+    assert build_system_prompt("Policy.", features=python_only) == build_system_prompt(
+        "Policy.", features=AgentFeatureConfig()
+    )
+    assert python_only.has_any_guardrail is True
+
+    fake_llm = FakeLLMClient(
+        [
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="tc_1", name="secret_tool_1234", arguments={}),),
+                usage=TokenUsage(prompt_tokens=40, completion_tokens=10, total_tokens=50),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="tc_2",
+                        name="unlock_discoverable_agent_tool",
+                        arguments={"agent_tool_name": "secret_tool_1234"},
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=60, completion_tokens=10, total_tokens=70),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent = BaselineBankingAgent(
+        llm_client=fake_llm,
+        tools=_protocol_tools(),
+        domain_policy="Policy.",
+        max_turns=5,
+        features=python_only,
+    )
+    state = agent.init_state()
+    reply, state = agent.step(AgentMessage(role="user", content="Run tool"), state)
+    assert [tc.name for tc in reply.tool_calls] == ["unlock_discoverable_agent_tool"]
+    assert [gt.guard_type for gt in state.guard_triggers] == ["direct_unknown_tool"]
+    assert state.guard_triggers[0].recovered is True

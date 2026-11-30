@@ -610,3 +610,90 @@ def test_diagnostics_counts_bm25_grep_doc_recall_and_guard_triggers(tmp_path: Pa
     assert summary.cache_hit_rate_pct == pytest.approx(64.29)
     assert summary.total_actual_billed_cost_usd == Decimal("0.0009")
     assert summary.total_uncached_estimated_cost_usd == Decimal("0.0015")
+
+
+def test_runner_wires_orchestrator_max_steps_independently_from_max_turns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from eval_harness.config import bootstrap_runtime_env
+    from eval_harness.runner import _build_tau2_task_executor
+
+    bootstrap_runtime_env(Path("."))
+    cfg = load_run_config(Path("configs/m25_dev_b5_refined.json"))
+    assert cfg.max_turns == 40
+    assert cfg.orchestrator_max_steps == 200
+
+    model_infos = {
+        cfg.agent_llm: ModelInfo(
+            slug=cfg.agent_llm,
+            openrouter_id="qwen/qwen3.7-flash",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.05"),
+            completion_price_per_1m=Decimal("0.20"),
+        ),
+        cfg.user_llm: ModelInfo(
+            slug=cfg.user_llm,
+            openrouter_id="openai/gpt-4.1-mini",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.40"),
+            completion_price_per_1m=Decimal("1.60"),
+        ),
+    }
+
+    captured: dict[str, Any] = {}
+
+    class _FakeOrchestrator:
+        def __init__(self, **kwargs: Any) -> None:
+            captured["orchestrator_kwargs"] = kwargs
+            self.agent = kwargs["agent"]
+            self.agent_state = None
+
+    def _fake_run_simulation(orchestrator: Any, **kwargs: Any) -> Any:
+        captured["sim_kwargs"] = kwargs
+        return SimpleNamespace(
+            termination_reason="TerminationReason.USER_STOP",
+            reward_info=SimpleNamespace(
+                reward=1.0,
+                reward_breakdown={"DB": 1.0},
+                model_dump=lambda: {"reward": 1.0, "reward_breakdown": {"DB": 1.0}},
+            ),
+            messages=[],
+        )
+
+    monkeypatch.setattr("tau2.orchestrator.orchestrator.Orchestrator", _FakeOrchestrator)
+    monkeypatch.setattr("tau2.runner.simulation.run_simulation", _fake_run_simulation)
+
+    executor = _build_tau2_task_executor(
+        run_config=cfg,
+        task_ids=["task_034"],
+        model_infos=model_infos,
+        resolved_user_llm_args={"temperature": 0.0},
+    )
+    guard = BudgetGuard(
+        max_run_cost_usd=Decimal("2.00"),
+        project_cost_ceiling_usd=Decimal("20.00"),
+    )
+    result = executor("task_034", guard)
+    assert result.record.passed is True
+    assert captured["orchestrator_kwargs"]["max_steps"] == 200
+    assert captured["orchestrator_kwargs"]["validate_communication"] is False
+    assert captured["orchestrator_kwargs"]["agent"].baseline_agent.max_turns == 40
+    assert captured["sim_kwargs"]["env_kwargs"]["task"] is None
+
+    # Verify manifest records orchestrator_max_steps independently from max_turns
+    from dataclasses import replace
+
+    custom_cfg = replace(cfg, max_turns=10, orchestrator_max_steps=175)
+    custom_executor = _build_tau2_task_executor(
+        run_config=custom_cfg,
+        task_ids=["task_034"],
+        model_infos=model_infos,
+        resolved_user_llm_args={"temperature": 0.0},
+    )
+    custom_executor("task_034", guard)
+    assert captured["orchestrator_kwargs"]["max_steps"] == 175
+    assert captured["orchestrator_kwargs"]["agent"].baseline_agent.max_turns == 10

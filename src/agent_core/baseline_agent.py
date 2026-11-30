@@ -184,6 +184,7 @@ class BaselineBankingAgent:
             if not response.tool_calls:
                 self._resolve_pending_recoveries(state, recovered=True)
                 state.consecutive_search_turns = 0
+                state.consecutive_search_cap_blocks = 0
                 # Normalize empty responses so downstream half-duplex validators never fail.
                 content = response.content
                 if content is None or not content.strip():
@@ -205,14 +206,22 @@ class BaselineBankingAgent:
                 state.messages.append(assistant_message)
                 return assistant_message, state
 
-            allowed_calls, blocked_results = evaluate_tool_calls(
+            evaluation = evaluate_tool_calls(
                 response.tool_calls,
                 state=state,
                 tool_specs=self.tool_specs_by_name,
                 features=self.features,
             )
+            allowed_calls = evaluation.allowed_calls
+            blocked_results = evaluation.blocked_results
 
             self._resolve_pending_recoveries(state, recovered=(not blocked_results))
+
+            if evaluation.search_cap_backoff_used:
+                # Re-arm the cap after allowing one fresh non-duplicate search past cooldown.
+                state.consecutive_search_cap_blocks = 0
+            elif evaluation.search_cap_blocked:
+                state.consecutive_search_cap_blocks += 1
 
             if blocked_results:
                 new_indices: list[int] = []
@@ -255,6 +264,7 @@ class BaselineBankingAgent:
                 state.consecutive_search_turns += 1
             elif any(tc.name not in self._search_tool_names for tc in allowed_calls):
                 state.consecutive_search_turns = 0
+                state.consecutive_search_cap_blocks = 0
 
             returned_assistant = AgentMessage(
                 role="assistant",
