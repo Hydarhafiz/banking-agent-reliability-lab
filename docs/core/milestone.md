@@ -1,60 +1,56 @@
-# Active Milestone — `milestone-2`
+# Active Milestone — `milestone-2.5`
 
-**Title:** Isolated Dev Ablations, Harness Guardrails & Evidence-Based Selection  
-**Status:** `done`  
+**Title:** Turn-Budget Calibration & Candidate B5 Refinement (`dev` Split)  
+**Status:** `in_progress`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
 - `uv run pytest -v`
 
-## Strict M2 Rules & Control Variables
-- **Zero Overfitting / Zero Hardcoded Banking Rules:** Never mention banking document IDs or specific banking policy rules inside system prompts or Python guardrails, and never encode banking-specific `if/else` tool preconditions. Every guardrail in `src/agent_core/` must remain 100% domain-agnostic.
-- **Fixed Control Variables (Apples-to-Apples vs. `B0`):** Keep `agent_llm="openrouter/qwen/qwen3.7-flash"`, `user_llm="openrouter/openai/gpt-4.1-mini"` (`temperature=0.0`), `validate_communication=False`, `split="dev"` (20 tasks), `num_trials=1`, `seed=42`, and `max_turns=20` fixed across `B1`, `B2`, `B3`, and `B4`. Each config uses `budget.max_run_cost_usd="2.00"`.
-- **Strict `held_out` Firewall:** Never touch, run, or inspect any of the 30 `held_out` tasks.
-- **Architecture Boundary:** Keep `src/agent_core/` free of any `tau2` or `eval_harness` imports (`tests/test_architecture_boundary.py` must pass).
+## Strict M2.5 Rules & Control Variables
+- **Zero Overfitting / Zero Hardcoded Banking Rules:** Never mention banking document IDs, banking policy text, or banking-specific Python preconditions anywhere. All guardrails in `src/agent_core/` must remain 100% domain-agnostic.
+- **Fixed Control Variables:** Keep `agent_llm="openrouter/qwen/qwen3.7-flash"`, `user_llm="openrouter/openai/gpt-4.1-mini"` (`temperature=0.0`), `validate_communication=False`, `retrieval_config="bm25"`, `split="dev"` (`20` tasks), `num_trials=1`, `seed=42`, `max_turns=40`, and `orchestrator_max_steps=200` fixed across `B0_40` and `B5`. Each config uses `budget.max_run_cost_usd="2.00"`.
+- **Strict `held_out` Firewall:** Run ONLY on the `20` `dev` tasks. Never touch, run, or inspect any of the `30` `held_out` tasks.
+- **Architecture Boundary:** Keep `src/agent_core/` free of any `tau2` or `eval_harness` imports (`tests/test_architecture_boundary.py` must stay green).
 
 ---
 
 ## Feature Contracts
 
-### `M2-1`: Canonical M2 Specs & Guardrail Architecture
+### `M2.5-1`: Canonical M2.5 Specs & Architecture Update
 - **Type:** `planning`
 - **Status:** `done`
 - **Route:** `["architect-planner"]`
-- **Scope:** Replace completed `milestone-1` spec in `docs/core/milestone.md` with `milestone-2` feature contracts (`M2-1` through `M2-4`), mark M2 `in_progress` in `docs/core/roadmap.md`, and document cached cost accounting plus modular domain-agnostic guardrails in `docs/core/architecture.md`.
-- **Acceptance Criteria:** `M2-1-01` (feature contracts and strict M2 rules defined), `M2-1-02` (`architecture.md` reflects current components and planned M2 guardrails).
+- **Scope:** Replace completed `milestone-2` spec in `docs/core/milestone.md` with `milestone-2.5` feature contracts (`M2.5-1` through `M2.5-4`), add `M2.5` (`in_progress`) to `docs/core/roadmap.md`, and update `docs/core/architecture.md` with independent `orchestrator_max_steps` (`200`) and refined search-cap recovery/backoff semantics.
+- **Acceptance Criteria:** `M2.5-1-01` (feature contracts and strict M2.5 rules defined), `M2.5-1-02` (`architecture.md` and `roadmap.md` aligned with M2.5 plan).
 - **Durable Evidence:** `docs/core/{milestone,roadmap,architecture}.md`.
 
-### `M2-2`: Cached Cost Accounting, Modular Guardrails & Isolated Ablation Configs
+### `M2.5-2`: Independent `orchestrator_max_steps`, Search-Cap Backoff & `B0_40` / `B5` Configs
 - **Type:** `build`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["builder-executor", "tdd-loop"]`
 - **Scope:**
-  1. **Cached Cost Accounting:** Capture OpenRouter `usage.cost` and `cached_tokens` (`prompt_tokens_details.cached_tokens`) across agent and user simulator calls, logging both `actual_billed_cost_usd` (OpenRouter truth with safe list-price fallback) and `uncached_estimated_cost_usd` (list-price upper bound), plus `cache_hit_rate_pct` in traces, manifests, and `diagnostics.py`.
-  2. **Modular Feature Flags:** Introduce domain-agnostic `AgentFeatureConfig` in `src/agent_core/` wired from `RunConfig.agent_features` so `B0` stays 100% reproducible when all flags are off.
-  3. **Candidate `B1` Module (Tool Protocol & Grounding):** Domain-agnostic prompt grounding (`tool_protocol_grounding`) plus Python recovery guards (`unknown_tool_recovery`, `un_unlocked_tool_guard`, `duplicate_mutating_guard`) with `guard_triggers` (count, type, recovery status) logged in traces/manifests.
-  4. **Candidate `B2` Module (Search-Loop Breaker):** Domain-agnostic `duplicate_search_blocker` (normalized query deduplication) and `consecutive_search_cap` (default `4` consecutive search-only turns before structured nudge) with intervention logging.
-  5. **Candidate `B3` Support (`bm25_grep`):** Enable `bm25_grep` in `eval_harness/config.py` and update `eval_harness/diagnostics.py` so both `KB_search` and `grep` document hits count toward `required_documents` recall.
-  6. **Isolated Configs & Offline Tests:** Add `configs/m2_dev_b1_tool_guard.json`, `configs/m2_dev_b2_search_breaker.json`, `configs/m2_dev_b3_bm25_grep.json` and comprehensive offline `pytest` coverage.
-- **Acceptance Criteria:** `M2-2-01` (OpenRouter cost & cache parsing + list-price fallback tested), `M2-2-02` (B1 guards + false-block/recovery logging tested), `M2-2-03` (B2 duplicate search & consecutive cap tested), `M2-2-04` (B3 `bm25_grep` recall extraction tested), `M2-2-05` (`test_architecture_boundary.py`, `ruff`, and full `pytest` pass).
-- **Durable Evidence:** `src/agent_core/*`, `src/eval_harness/*`, `configs/m2_dev_b{1,2,3}_*.json`, `tests/test_*.py`.
+  1. **Separate `max_turns` vs. `tau2` Orchestrator `max_steps`:** Expose and wire `orchestrator_max_steps` (default `200`, matching upstream `tau2-bench v1.0.1` `DEFAULT_MAX_STEPS`) across `eval_harness/config.py`, `eval_harness/manifest.py`, and `eval_harness/runner.py` independently from `agent_core`'s `max_turns` (`40`).
+  2. **Refine Search-Loop Breaker (Domain-Agnostic):** Keep `duplicate_search_blocker` unconditional; update `consecutive_search_cap` in `src/agent_core/` to list currently available non-search tools from active `ToolSpec` schema and apply a configurable soft backoff (`search_cap_backoff_blocks`, default `2`) allowing `1` fresh non-duplicate search after consecutive cap blocks before re-arming the cap; keep `B1` Python-only tool guards (`unknown_tool_recovery`, `un_unlocked_tool_guard`, `duplicate_mutating_guard`) cleanly toggleable independently from `tool_protocol_grounding`.
+  3. **M2.5 Configs & Offline Tests:** Add `configs/m25_dev_b0_40turns.json` (`B0_40`) and `configs/m25_dev_b5_refined.json` (`B5`), and update offline `pytest` coverage for independent `orchestrator_max_steps` wiring, refined `consecutive_search_cap` backoff + tool hint + unconditional duplicate blocking, and `B0_40`/`B5` config validation.
+- **Acceptance Criteria:** `M2.5-2-01` (independent `orchestrator_max_steps=200` vs. `max_turns` verified), `M2.5-2-02` (search-cap backoff, fresh-query allowance, duplicate unconditional block, and dynamic non-search tool hint verified), `M2.5-2-03` (`B0_40` and `B5` configs validated and `ruff`/`pytest` green).
+- **Durable Evidence:** `src/agent_core/*`, `src/eval_harness/*`, `configs/m25_dev_*.json`, `tests/test_*.py`.
 
-### `M2-3`: Isolated Dev Ablations (`B1`–`B3`), Evidence-Based Selection & `B4` Run
+### `M2.5-3`: `B0_40` & `B5` Dev Runs, Diagnostics & Refinement Report
 - **Type:** `verification-only`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["tdd-loop"]`
-- **Outcome:** Executed `B1` (`0/20` [`0.0%`], `38.89%` recall, `$0.244300`), `B2` (`3/20` [`15.0%`], `41.93%` recall, `9/20` max-turns, `$0.231156`), and `B3` (`2/20` [`10.0%`], `44.37%` recall, `$0.299865`) on `20` `dev` tasks; pruned `B1` (prompt grounding regressed `task_034` without Fail→Pass gains), combined `B2 + B3` into `configs/m2_dev_b4_combined.json` (`1/20` [`5.0%`], `43.05%` recall, `11/20` max-turns, `$0.278918`), and published `docs/m2_ablation_report.md` plus sanitized sample manifests. Total M2 OpenRouter spend: `$1.054239` USD (`$1.666334` uncached estimate).
 - **Scope:**
-  - Execute `B1`, `B2`, and `B3` independently on all `20` `dev` tasks (`max_turns=20`, `seed=42`, `num_trials=1`).
-  - Compare `B0` vs. `B1` vs. `B2` vs. `B3` side-by-side (`pass^1`, doc recall, `max_turns` hits, guardrail triggers & false blocks, latency, tokens, cache hit rate %, actual billed vs. uncached USD cost).
-  - Select **only** winning modules into `configs/m2_dev_b4_combined.json`, explicitly pruning non-beneficial/regressing modules, and run `B4` on the `20` `dev` tasks.
-  - Publish plain-English `docs/m2_ablation_report.md` with side-by-side comparison, per-task flip analysis, false-block review, pruning rationale, and `max_turns=20` assessment; save sanitized sample manifests under `artifacts/samples/`.
-- **Acceptance Criteria:** `M2-3-01` (`B1`–`B3` executed on `20` `dev` tasks), `M2-3-02` (evidence-based `B4` config created and executed on `20` `dev` tasks), `M2-3-03` (`docs/m2_ablation_report.md` and sanitized sample manifests committed).
-- **Durable Evidence:** `configs/m2_dev_b4_combined.json`, `docs/m2_ablation_report.md`, `artifacts/samples/m2_dev_*.sample.json`.
+  - Verify OpenRouter models (`--check-models-only`), then execute `B0_40` (`configs/m25_dev_b0_40turns.json`) and `B5` (`configs/m25_dev_b5_refined.json`) on all `20` `dev` tasks (`bm25`, `max_turns=40`, `orchestrator_max_steps=200`, `num_trials=1`, `seed=42`, `max_run_cost_usd=$2.00`).
+  - Run offline diagnostics (`eval_harness.diagnostics`) on both runs.
+  - Publish `docs/m25_refinement_report.md` comparing `B0 (20t)` vs. `B0_40 (40t)` vs. `B5 (40t)` across `pass^1`, doc recall, `max_turns` hits, direct/un-unlocked tool errors, guard triggers/recoveries/false blocks, p50/p95 latency, total tokens, cache hit rate %, actual OpenRouter billed USD cost, per-task flip table (including `task_034` and `task_073`), and M3 freeze recommendation (`B0_40` vs. `B5` on `held_out` × 4 trials); save sanitized sample manifests under `artifacts/samples/`.
+- **Acceptance Criteria:** `M2.5-3-01` (`B0_40` and `B5` completed on `20` `dev` tasks within budget), `M2.5-3-02` (`docs/m25_refinement_report.md` and sanitized sample manifests committed).
+- **Durable Evidence:** `docs/m25_refinement_report.md`, `artifacts/samples/m25_dev_*.sample.json`.
 
-### `M2-4`: Milestone 2 Closure & Canonical Reconciliation
+### `M2.5-4`: Milestone 2.5 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconciled `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2 implementation and ablation metrics, removed `(Planned)` markers on `agent_core/guardrails.py`, cleaned up `.sdd/` state, and verified read-only `ruff` and `pytest` (`25/25`) passes.
+- **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.5 results, purge `.sdd/` state, and confirm `ruff` and `pytest` pass.
+- **Acceptance Criteria:** `M2.5-4-01` (canonical docs match verified M2.5 metrics and code), `M2.5-4-02` (clean worktree and passing offline checks).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.
