@@ -32,8 +32,9 @@
 
 ### `M2.7-2`: `H1 (medium)` Dev Evaluation, Report & Sample Manifest
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Verified OpenRouter models (`--check-models-only`); executed `configs/m27_dev_h1_haiku_medium.json` on all `20` `dev` tasks (`3/20` [`15.0%`] `pass^1`, `66.99%` macro / `60.59%` micro doc recall, `1/20` `max_turns` hit on `task_088`, `0/0` direct/un-unlocked tool errors, `13/12` guard triggers/recovered with `0` false blocks, `87.24s` p50 / `168.37s` p95 latency, `23,382,207` tokens, `93.15%` cache hit rate, `5` tasks / `53` turns `≥100k` long-context warnings, `$1.083536` actual billed USD vs. `$2.628991` uncached estimate); `0/4` multi-step near-miss tasks (`task_073`, `task_087`, `task_090`, `task_092`) closed; published `docs/m27_reasoning_effort_check.md` recommending `low` freeze (`H1` + `H0`) for M3 and saved sanitized sample manifest `artifacts/samples/m27_dev_h1_haiku_medium_manifest.sample.json`.
 - **Scope:**
   - Execute `configs/m27_dev_h1_haiku_medium.json` on the `20` `dev` tasks (using `--resume-dir` if any transient `429` occurs).
   - Run `eval_harness.diagnostics` and inspect per-task traces against `H1 (low)` (`m26_dev_h1_haiku_b5plus`) and `H0 (low)` (`m26_dev_h0_haiku_baseline`).
