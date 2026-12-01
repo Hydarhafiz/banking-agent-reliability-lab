@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-2.6`
 
 **Title:** Model Upgrade (`Claude Haiku 5.5`) + Ungrounded-Timestamp Guard (`dev` Split)  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -62,8 +62,8 @@
 
 ### `M2.6-4`: Milestone 2.6 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
-- **Scope:** Reconcile `docs/core/{milestone,roadmap}.md` and `README.md` with verified M2.6 code, tests, and dev-split results; purge `.sdd/active/milestone-2.6/`; confirm `ruff format --check`, `ruff check`, and `pytest` pass.
+- **Outcome:** Reconciled `docs/core/{milestone,roadmap}.md` and `README.md` with verified M2.6 code, tests, and dev-split evaluation metrics (`H0` vs. `H1`), purged `.sdd/active/milestone-2.6/` state, and confirmed `ruff format --check`, `ruff check`, and `33/33` offline `pytest` pass.
 - **Acceptance Criteria:** `M2.6-4-01` (canonical docs reconciled, ephemeral state purged, quality gates green).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap}.md`, `README.md`.

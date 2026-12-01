@@ -28,6 +28,10 @@ flowchart LR
   - **`B0_40` (Baseline, `40` turns):** `1 / 20` (`5.0%`) `pass^1`, `39.33%` macro recall, `1 / 20` max-turn hits, `4 / 2` direct/un-unlocked tool errors, `15,043,349` tokens, `$0.520926` actual billed cost (`84.50%` cache hit rate).
   - **`B5` (Refined: Python-only `B1` guards + backoff `B2` search breaker, prompt grounding OFF):** `1 / 20` (`5.0%`) `pass^1`, `40.95%` macro recall, `1 / 20` max-turn hits, **`0 / 0`** direct/un-unlocked tool errors (`36` triggers, `32` recovered, `0` false blocks), `13,252,768` tokens (`-11.9%`), **`$0.431932`** actual billed cost (`-17.1%` vs. `B0_40`).
   - See [docs/m25_refinement_report.md](docs/m25_refinement_report.md) for `B0 (20t)` vs. `B0_40 (40t)` vs. `B5 (40t)` metrics and the M3 `B5` freeze recommendation.
+- **M2.6 Model Upgrade (`Claude Haiku 5.5`, `reasoning_effort="low"`, OpenRouter `cache_control`) + Ungrounded-Timestamp Guard (`bm25`, `max_turns=40`, `orchestrator_max_steps=200`):**
+  - **`H0` (Haiku Baseline, all guardrails OFF):** **`3 / 20` (`15.0%`)** `pass^1`, `54.99%` macro recall, `0 / 20` max-turn hits, `1 / 1` direct/un-unlocked tool errors, `13,234,283` tokens, `90.84%` cache hit rate, `$0.565327` actual billed cost.
+  - **`H1` (Haiku B5+: `B1` Python-only guards + backoff `B2` search breaker + `ungrounded_timestamp_guard`):** `2 / 20` (`10.0%`) `pass^1`, `48.68%` macro recall, `0 / 20` max-turn hits, **`0 / 0`** direct/un-unlocked tool errors (`22 / 22` guard triggers recovered, `0` false blocks), `14,358,013` tokens, **`92.08%`** cache hit rate, **`$0.521636`** actual billed cost (`-7.7%` vs. `H0`).
+  - See [docs/m26_haiku_upgrade_report.md](docs/m26_haiku_upgrade_report.md) for precheck calibration, `B0_40`/`B5`/`H0`/`H1` comparison, `H0` vs. `H1` flips, and the M3 `H1` freeze recommendation.
 
 ## Quickstart
 
@@ -49,14 +53,14 @@ uv run pytest -v
 ### 3. Run Evaluations & Offline Diagnostics
 ```bash
 # Verify OpenRouter models without spending tokens
-uv run python -m eval_harness.runner --config configs/m25_dev_b5_refined.json --check-models-only
+uv run python -m eval_harness.runner --config configs/m26_dev_h1_haiku_b5plus.json --check-models-only
 
 # Run a 20-task dev evaluation (supports --resume-dir to resume interrupted runs)
-uv run python -m eval_harness.runner --config configs/m25_dev_b5_refined.json --run-id m25_dev_b5_refined
+uv run python -m eval_harness.runner --config configs/m26_dev_h1_haiku_b5plus.json --run-id m26_dev_h1_haiku_b5plus
 
 # Analyze traces offline (with required_documents recall across KB_search and grep)
 uv run python -m eval_harness.diagnostics \
-  --run-dir artifacts/runs/m25_dev_b5_refined \
+  --run-dir artifacts/runs/m26_dev_h1_haiku_b5plus \
   --tasks-dir vendor/tau2-bench/data/tau2/domains/banking_knowledge/tasks \
   --splits-file configs/task_splits.json
 ```
@@ -69,3 +73,4 @@ uv run python -m eval_harness.diagnostics \
 - [docs/m1_baseline_and_diagnostic.md](docs/m1_baseline_and_diagnostic.md) — M1 user-simulator calibration, B0 vs. Oracle metrics, and failure taxonomy.
 - [docs/m2_ablation_report.md](docs/m2_ablation_report.md) — M2 isolated ablations (`B1`–`B3`), pruning rationale, and `B4` evaluation.
 - [docs/m25_refinement_report.md](docs/m25_refinement_report.md) — M2.5 40-turn calibration (`B0_40`), `B5` refinement evaluation, and M3 freeze recommendation.
+- [docs/m26_haiku_upgrade_report.md](docs/m26_haiku_upgrade_report.md) — M2.6 `Claude Haiku 5.5` upgrade, caching/thinking calibration, `ungrounded_timestamp_guard`, and `H0` vs. `H1` `dev` comparison.
