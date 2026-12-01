@@ -37,7 +37,7 @@ flowchart LR
   - `diagnostics.py`: Offline trace and manifest analyzer computing `pass^1`, p50/p95 latency and tool calls, agent/user token, cache hit rate %, actual vs. uncached `Decimal` USD breakdowns, offline `required_documents` recall across `KB_search` and `grep` outputs, guardrail trigger/recovery counts, and 2×2 `bm25` vs. `golden_retrieval` comparison matrices (enforcing `HeldOutFirewallError`).
 
 - **Data & Artifacts:**
-  - `configs/`: Pinned `task_splits.json` and run configs (`m0_smoke.json`, `m1_dev_*.json`, `m2_dev_*.json`, `m25_dev_*.json`, `m26_*.json`).
+  - `configs/`: Pinned `task_splits.json` and run configs (`m0_smoke.json`, `m1_dev_*.json`, `m2_dev_*.json`, `m25_dev_*.json`, `m26_*.json`, `m27_*.json`).
   - `vendor/tau2-bench/`: Gitignored shallow clone of `tau2-bench` tag `v1.0.1` providing benchmark data files.
   - `artifacts/`: Gitignored run outputs (`artifacts/runs/`), except small sanitized samples committed under `artifacts/samples/`.
   - `tests/`: Offline `pytest` unit and contract tests (mocked LLM and mocked tools only).

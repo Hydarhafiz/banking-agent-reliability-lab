@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-2.7`
 
 **Title:** Single-Variable Reasoning Effort Check (`H1 low` vs. `H1 medium` on `dev`)  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -48,8 +48,9 @@
 
 ### `M2.7-3`: Milestone 2.7 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
+- **Outcome:** Reconciled `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.7 results (`H1 medium` vs. `H1 low` and `low` freeze decision for M3), purged `.sdd/active/milestone-2.7/`, confirmed zero changes to `src/agent_core/`, and confirmed `ruff format --check src tests`, `ruff check src tests`, and `34/34` offline `pytest` pass.
 - **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.7 results, purge `.sdd/active/milestone-2.7/`, and confirm all quality gates pass.
 - **Acceptance Criteria:** `M2.7-3-01` (canonical docs reconciled, ephemeral state purged, quality gates green).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.

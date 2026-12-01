@@ -32,6 +32,9 @@ flowchart LR
   - **`H0` (Haiku Baseline, all guardrails OFF):** **`3 / 20` (`15.0%`)** `pass^1`, `54.99%` macro recall, `0 / 20` max-turn hits, `1 / 1` direct/un-unlocked tool errors, `13,234,283` tokens, `90.84%` cache hit rate, `$0.565327` actual billed cost.
   - **`H1` (Haiku B5+: `B1` Python-only guards + backoff `B2` search breaker + `ungrounded_timestamp_guard`):** `2 / 20` (`10.0%`) `pass^1`, `48.68%` macro recall, `0 / 20` max-turn hits, **`0 / 0`** direct/un-unlocked tool errors (`22 / 22` guard triggers recovered, `0` false blocks), `14,358,013` tokens, **`92.08%`** cache hit rate, **`$0.521636`** actual billed cost (`-7.7%` vs. `H0`).
   - See [docs/m26_haiku_upgrade_report.md](docs/m26_haiku_upgrade_report.md) for precheck calibration, `B0_40`/`B5`/`H0`/`H1` comparison, `H0` vs. `H1` flips, and the M3 `H1` freeze recommendation.
+- **M2.7 Single-Variable Reasoning Effort Check (`H1 medium` vs. `H1 low`, `bm25`, `max_turns=40`, `orchestrator_max_steps=200`):**
+  - **`H1 (medium)`:** `3 / 20` (`15.0%`) `pass^1` (tying `H0 (low)` with `0 / 4` multi-step near-miss closures), `66.99%` macro recall, `1 / 20` max-turn hits (`task_088`), `0 / 0` direct/un-unlocked tool errors (`13` triggers, `12` recovered, `0` false blocks), `23,382,207` tokens, `93.15%` cache hit rate, `5` tasks (`53` turns) `≥100k` long-context warnings, `$1.083536` actual billed cost (`2.08×` `H1 (low)`'s `$0.521636`). Confirmed freezing `reasoning_effort="low"` (`H1` + `H0`) for M3.
+  - See [docs/m27_reasoning_effort_check.md](docs/m27_reasoning_effort_check.md) for the `H0 (low)` vs. `H1 (low)` vs. `H1 (medium)` table, per-task flip breakdown, and M3 freeze rationale.
 
 ## Quickstart
 
@@ -74,3 +77,4 @@ uv run python -m eval_harness.diagnostics \
 - [docs/m2_ablation_report.md](docs/m2_ablation_report.md) — M2 isolated ablations (`B1`–`B3`), pruning rationale, and `B4` evaluation.
 - [docs/m25_refinement_report.md](docs/m25_refinement_report.md) — M2.5 40-turn calibration (`B0_40`), `B5` refinement evaluation, and M3 freeze recommendation.
 - [docs/m26_haiku_upgrade_report.md](docs/m26_haiku_upgrade_report.md) — M2.6 `Claude Haiku 5.5` upgrade, caching/thinking calibration, `ungrounded_timestamp_guard`, and `H0` vs. `H1` `dev` comparison.
+- [docs/m27_reasoning_effort_check.md](docs/m27_reasoning_effort_check.md) — M2.7 single-variable reasoning-effort check (`H1 low` vs. `H1 medium`) and M3 `low` freeze decision.
