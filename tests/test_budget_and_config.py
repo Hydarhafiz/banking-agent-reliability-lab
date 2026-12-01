@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -307,3 +308,41 @@ def test_committed_m26_haiku_configs_and_openrouter_long_context_parsing() -> No
     assert haiku.completion_price_per_1m == Decimal("0.5000000")
     assert haiku.long_context_threshold_tokens == 100000
     assert "reasoning_effort" in haiku.supported_parameters
+
+
+def test_committed_m27_h1_medium_config_matches_m26_h1_except_reasoning_effort_and_cap() -> None:
+    h1_low_path = Path("configs/m26_dev_h1_haiku_b5plus.json")
+    h1_medium_path = Path("configs/m27_dev_h1_haiku_medium.json")
+
+    h1_low_raw = json.loads(h1_low_path.read_text(encoding="utf-8"))
+    h1_medium_raw = json.loads(h1_medium_path.read_text(encoding="utf-8"))
+
+    assert h1_medium_raw["agent_llm_args"] == {"reasoning_effort": "medium"}
+    assert h1_medium_raw["budget"]["max_run_cost_usd"] == "2.00"
+
+    # Normalizing reasoning_effort and max_run_cost_usd must yield exact JSON parity.
+    normalized_medium = copy.deepcopy(h1_medium_raw)
+    normalized_medium["agent_llm_args"]["reasoning_effort"] = h1_low_raw["agent_llm_args"][
+        "reasoning_effort"
+    ]
+    normalized_medium["budget"]["max_run_cost_usd"] = h1_low_raw["budget"]["max_run_cost_usd"]
+    assert normalized_medium == h1_low_raw
+
+    h1_low = load_run_config(h1_low_path)
+    h1_medium = load_run_config(h1_medium_path)
+    assert h1_medium.agent_llm_args == {"reasoning_effort": "medium"}
+    assert h1_medium.budget.max_run_cost_usd == Decimal("2.00")
+    assert build_agent_llm_args(h1_medium, {"top_p": 0.9, "top_k": 50}) == {
+        "reasoning_effort": "medium"
+    }
+    assert h1_medium.agent_features == h1_low.agent_features
+    assert h1_medium.agent_llm == h1_low.agent_llm
+    assert h1_medium.agent_temperature is None
+    assert h1_medium.user_llm == h1_low.user_llm
+    assert h1_medium.user_llm_args == h1_low.user_llm_args
+    assert h1_medium.retrieval_config == h1_low.retrieval_config
+    assert h1_medium.split == h1_low.split
+    assert h1_medium.num_trials == h1_low.num_trials
+    assert h1_medium.seed == h1_low.seed
+    assert h1_medium.max_turns == h1_low.max_turns
+    assert h1_medium.orchestrator_max_steps == h1_low.orchestrator_max_steps
