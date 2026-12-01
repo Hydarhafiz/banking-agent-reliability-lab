@@ -24,6 +24,8 @@ class ModelInfo:
     prompt_price_per_1m: Decimal | None = None
     completion_price_per_1m: Decimal | None = None
     matching_candidates: tuple[str, ...] = ()
+    supported_parameters: tuple[str, ...] = ()
+    long_context_threshold_tokens: int | None = None
 
 
 def strip_openrouter_prefix(slug: str) -> str:
@@ -89,9 +91,19 @@ def check_openrouter_models(
             )
             continue
 
-        supported_params = entry.get("supported_parameters") or []
+        supported_params = tuple(str(p) for p in (entry.get("supported_parameters") or []))
         supports_tools = "tools" in supported_params
         pricing = entry.get("pricing") or {}
+        overrides = pricing.get("overrides") or []
+        long_context_threshold: int | None = None
+        if isinstance(overrides, list):
+            for ov in overrides:
+                if isinstance(ov, dict) and ov.get("min_prompt_tokens") is not None:
+                    try:
+                        long_context_threshold = int(ov["min_prompt_tokens"])
+                        break
+                    except (TypeError, ValueError):
+                        pass
         results[slug] = ModelInfo(
             slug=slug,
             openrouter_id=openrouter_id,
@@ -99,6 +111,8 @@ def check_openrouter_models(
             supports_tools=supports_tools,
             prompt_price_per_1m=_parse_per_1m_price(pricing.get("prompt")),
             completion_price_per_1m=_parse_per_1m_price(pricing.get("completion")),
+            supported_parameters=supported_params,
+            long_context_threshold_tokens=long_context_threshold,
         )
 
     return results

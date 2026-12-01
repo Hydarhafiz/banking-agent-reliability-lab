@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from eval_harness.budget import BudgetExceededError, BudgetGuard
-from eval_harness.config import build_user_llm_args, load_run_config
+from eval_harness.config import build_agent_llm_args, build_user_llm_args, load_run_config
 from eval_harness.openrouter import check_openrouter_models
 from eval_harness.splits import HeldOutFirewallError
 
@@ -242,3 +242,70 @@ def test_committed_m25_configs_and_orchestrator_max_steps_validation(tmp_path: P
     bad_steps_path.write_text(json.dumps(bad_steps), encoding="utf-8")
     with pytest.raises(ValueError, match="orchestrator_max_steps"):
         load_run_config(bad_steps_path)
+
+
+def test_committed_m26_haiku_configs_and_openrouter_long_context_parsing() -> None:
+    precheck = load_run_config(Path("configs/m26_haiku_precheck.json"))
+    h0 = load_run_config(Path("configs/m26_dev_h0_haiku_baseline.json"))
+    h1 = load_run_config(Path("configs/m26_dev_h1_haiku_b5plus.json"))
+
+    assert precheck.role == "calibration"
+    assert precheck.budget.max_run_cost_usd == Decimal("1.00")
+    assert h0.role == "candidate_eval"
+    assert h1.role == "candidate_eval"
+
+    for cfg in (precheck, h0, h1):
+        assert cfg.split == "dev"
+        assert cfg.retrieval_config == "bm25"
+        assert cfg.num_trials == 1
+        assert cfg.seed == 42
+        assert cfg.max_turns == 40
+        assert cfg.orchestrator_max_steps == 200
+        assert cfg.agent_llm == "openrouter/anthropic/claude-haiku-5.5"
+        assert cfg.agent_temperature is None
+        assert cfg.agent_llm_args == {"reasoning_effort": "medium"}
+        assert cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
+        assert cfg.user_llm_args == {"temperature": 0.0}
+        assert build_agent_llm_args(cfg, {"top_p": 0.9, "top_k": 50}) == {
+            "reasoning_effort": "medium"
+        }
+
+    assert h0.agent_features.has_any_guardrail is False
+    assert h0.agent_features.tool_protocol_grounding is False
+
+    for guarded in (precheck, h1):
+        assert guarded.agent_features.tool_protocol_grounding is False
+        assert guarded.agent_features.unknown_tool_recovery is True
+        assert guarded.agent_features.un_unlocked_tool_guard is True
+        assert guarded.agent_features.duplicate_mutating_guard is True
+        assert guarded.agent_features.duplicate_search_blocker is True
+        assert guarded.agent_features.consecutive_search_cap == 4
+        assert guarded.agent_features.search_cap_backoff_blocks == 2
+        assert guarded.agent_features.ungrounded_timestamp_guard is True
+
+    sample_payload = {
+        "data": [
+            {
+                "id": "anthropic/claude-haiku-5.5",
+                "supported_parameters": ["reasoning", "reasoning_effort", "tools"],
+                "pricing": {
+                    "prompt": "0.0000001",
+                    "completion": "0.0000005",
+                    "overrides": [{"min_prompt_tokens": 100000, "prompt": "0.0000005"}],
+                },
+            }
+        ]
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=sample_payload))
+    with httpx.Client(transport=transport) as client:
+        infos = check_openrouter_models(
+            ["openrouter/anthropic/claude-haiku-5.5"],
+            client=client,
+        )
+    haiku = infos["openrouter/anthropic/claude-haiku-5.5"]
+    assert haiku.available is True
+    assert haiku.supports_tools is True
+    assert haiku.prompt_price_per_1m == Decimal("0.1000000")
+    assert haiku.completion_price_per_1m == Decimal("0.5000000")
+    assert haiku.long_context_threshold_tokens == 100000
+    assert "reasoning_effort" in haiku.supported_parameters

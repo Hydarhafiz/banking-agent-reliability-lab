@@ -81,6 +81,8 @@ class TaskTraceRecord:
     actual_billed_cost_usd: float = 0.0
     uncached_estimated_cost_usd: float = 0.0
     guard_triggers: list[GuardTriggerRecord] = field(default_factory=list)
+    max_turn_prompt_tokens: int = 0
+    long_context_turns_over_100k: int = 0
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,8 @@ class RunManifest:
     budget_exceeded: bool
     results: list[TaskTraceRecord]
     role: str = "candidate_eval"
+    agent_temperature: float | None = 0.0
+    agent_llm_args: dict[str, Any] = field(default_factory=dict)
     user_llm_args: dict[str, Any] = field(default_factory=dict)
     tasks_scheduled: int = 0
     agent_features: dict[str, Any] = field(default_factory=dict)
@@ -123,6 +127,7 @@ class RunManifest:
     guard_triggers_recovered: int = 0
     guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
     orchestrator_max_steps: int = 200
+    warnings: list[str] = field(default_factory=list)
 
 
 def build_decimal_cost_float(amount: Decimal) -> float:
@@ -242,6 +247,8 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
         actual_billed_cost_usd=actual_billed,
         uncached_estimated_cost_usd=uncached_estimated,
         guard_triggers=guard_triggers,
+        max_turn_prompt_tokens=int(trace_payload.get("max_turn_prompt_tokens", 0) or 0),
+        long_context_turns_over_100k=int(trace_payload.get("long_context_turns_over_100k", 0) or 0),
     )
 
 

@@ -1,0 +1,46 @@
+{
+  "domain": "banking_knowledge",
+  "retrieval_config": "bm25",
+  "role": "candidate_eval",
+  "split": "dev",
+  "splits_file": "configs/task_splits.json",
+  "num_trials": 1,
+  "seed": 42,
+  "agent_llm": "openrouter/anthropic/claude-haiku-5.5",
+  "agent_temperature": null,
+  "agent_llm_args": {
+    "reasoning_effort": "medium"
+  },
+  "user_llm": "openrouter/openai/gpt-4.1-mini",
+  "user_llm_args": {
+    "temperature": 0.0
+  },
+  "max_turns": 40,
+  "orchestrator_max_steps": 200,
+  "max_errors": 10,
+  "temperature": 0.0,
+  "agent_features": {
+    "tool_protocol_grounding": false,
+    "unknown_tool_recovery": true,
+    "un_unlocked_tool_guard": true,
+    "duplicate_mutating_guard": true,
+    "duplicate_search_blocker": true,
+    "consecutive_search_cap": 4,
+    "search_cap_backoff_blocks": 2,
+    "ungrounded_timestamp_guard": true
+  },
+  "budget": {
+    "max_run_cost_usd": "3.00",
+    "project_cost_ceiling_usd": "20.00"
+  },
+  "fallback_pricing_per_1m_tokens": {
+    "openrouter/anthropic/claude-haiku-5.5": {
+      "prompt_usd": "0.10",
+      "completion_usd": "0.50"
+    },
+    "openrouter/openai/gpt-4.1-mini": {
+      "prompt_usd": "0.40",
+      "completion_usd": "1.60"
+    }
+  }
+}

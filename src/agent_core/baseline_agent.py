@@ -6,8 +6,10 @@ from collections.abc import Callable, Sequence
 
 from agent_core.guardrails import (
     apply_incoming_messages,
+    detect_clock_tool,
     evaluate_tool_calls,
     normalize_search_query,
+    record_observed_timestamps,
 )
 from agent_core.types import (
     AgentFeatureConfig,
@@ -94,11 +96,20 @@ class BaselineBankingAgent:
         initial_messages: Sequence[AgentMessage],
         state: AgentState,
     ) -> None:
-        """Replay unlocked discoverable tools from pre-seeded history when present."""
+        """Replay unlocked discoverable tools and observed timestamps from prior history."""
         if not initial_messages:
             return
+        clock_tool_name = (
+            detect_clock_tool(self.tool_specs_by_name)
+            if self.features.ungrounded_timestamp_guard
+            else None
+        )
         prior_calls: dict[str, ToolCall] = {}
         for msg in initial_messages:
+            if msg.role == "user":
+                if self.features.ungrounded_timestamp_guard:
+                    record_observed_timestamps(msg.content, state)
+                continue
             if msg.role == "assistant" and msg.tool_calls:
                 for tc in msg.tool_calls:
                     prior_calls[tc.id] = tc
@@ -106,9 +117,14 @@ class BaselineBankingAgent:
                 tc = prior_calls.pop(msg.tool_call_id, None)
                 if tc is None:
                     continue
-                if tc.name == self.features.unlock_tool_name and not (
-                    (msg.content or "").lstrip().startswith("Error:")
-                ):
+                is_error = (msg.content or "").lstrip().startswith("Error:")
+                if is_error:
+                    continue
+                if self.features.ungrounded_timestamp_guard:
+                    record_observed_timestamps(msg.content, state)
+                    if clock_tool_name is not None and tc.name == clock_tool_name:
+                        state.clock_tool_called = True
+                if tc.name == self.features.unlock_tool_name:
                     target = str(
                         tc.arguments.get(self.features.discoverable_tool_arg) or ""
                     ).strip()
@@ -119,6 +135,9 @@ class BaselineBankingAgent:
         state.total_prompt_tokens += usage.prompt_tokens
         state.total_completion_tokens += usage.completion_tokens
         state.total_cached_tokens += usage.cached_tokens
+        state.max_turn_prompt_tokens = max(state.max_turn_prompt_tokens, usage.prompt_tokens)
+        if usage.prompt_tokens >= 100_000:
+            state.long_context_turns_over_100k += 1
         state.total_cost_usd += usage.cost_usd
         if usage.actual_billed_cost_usd is not None:
             state.total_actual_billed_cost_usd += usage.actual_billed_cost_usd

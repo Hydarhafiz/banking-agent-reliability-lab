@@ -697,3 +697,82 @@ def test_runner_wires_orchestrator_max_steps_independently_from_max_turns(
     custom_executor("task_034", guard)
     assert captured["orchestrator_kwargs"]["max_steps"] == 175
     assert captured["orchestrator_kwargs"]["agent"].baseline_agent.max_turns == 10
+
+
+def test_runner_wires_haiku_nullable_temperature_and_logs_100k_context_warning(
+    tmp_path: Path,
+) -> None:
+    cfg = load_run_config(Path("configs/m26_dev_h1_haiku_b5plus.json"))
+    model_infos = {
+        cfg.agent_llm: ModelInfo(
+            slug=cfg.agent_llm,
+            openrouter_id="anthropic/claude-haiku-5.5",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.10"),
+            completion_price_per_1m=Decimal("0.50"),
+        ),
+        cfg.user_llm: ModelInfo(
+            slug=cfg.user_llm,
+            openrouter_id="openai/gpt-4.1-mini",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.40"),
+            completion_price_per_1m=Decimal("1.60"),
+        ),
+    }
+
+    def _exec_long_context(task_id: str, guard: BudgetGuard) -> TaskExecutionResult:
+        guard.record_usage("agent", 105_000, 100, Decimal("0.050000"))
+        trace = _make_trace(
+            task_id,
+            passed=True,
+            latency_ms=250.0,
+            tool_calls=[],
+            messages=[],
+            agent_prompt=105_000,
+            agent_completion=100,
+            user_prompt=0,
+            user_completion=0,
+            agent_cost="0.050000",
+            user_cost="0",
+        )
+        trace["max_turn_prompt_tokens"] = 105_000
+        trace["long_context_turns_over_100k"] = 1
+        return TaskExecutionResult(
+            record=TaskTraceRecord(
+                task_id=task_id,
+                passed=True,
+                reward=1.0,
+                reward_breakdown={"DB": 1.0},
+                termination_reason="user_stop",
+                agent_turns=1,
+                stopped_reason=None,
+                tool_calls=[],
+                latency_ms=250.0,
+                agent_prompt_tokens=105_000,
+                agent_completion_tokens=100,
+                user_prompt_tokens=0,
+                user_completion_tokens=0,
+                total_tokens=105_100,
+                estimated_cost_usd=0.05,
+                max_turn_prompt_tokens=105_000,
+                long_context_turns_over_100k=1,
+            ),
+            trace_payload=trace,
+        )
+
+    _, manifest = _run_eval_batch(
+        repo_root=Path("."),
+        run_config=cfg,
+        task_ids=["task_034"],
+        model_infos=model_infos,
+        output_dir=tmp_path,
+        run_id="haiku_warning_test",
+        task_executor=_exec_long_context,
+    )
+    assert manifest.agent_temperature is None
+    assert manifest.agent_llm_args == {"reasoning_effort": "medium"}
+    assert len(manifest.warnings) == 1
+    assert "task_034" in manifest.warnings[0]
+    assert "100,000" in manifest.warnings[0]

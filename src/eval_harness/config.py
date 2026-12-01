@@ -55,6 +55,8 @@ class RunConfig:
     budget: BudgetConfig
     fallback_pricing_per_1m_tokens: dict[str, ModelPricing]
     role: str = "candidate_eval"
+    agent_temperature: float | None = 0.0
+    agent_llm_args: dict[str, Any] = field(default_factory=dict)
     user_llm_args: dict[str, Any] = field(default_factory=dict)
     agent_features: AgentFeatureConfig = field(default_factory=AgentFeatureConfig)
     orchestrator_max_steps: int = DEFAULT_ORCHESTRATOR_MAX_STEPS
@@ -69,6 +71,32 @@ def _validate_model_slug(slug: str, role: str) -> str:
             f"{role} model slug {cleaned!r} is forbidden; pin an explicit OpenRouter model slug."
         )
     return cleaned
+
+
+def build_agent_llm_args(
+    run_config: RunConfig,
+    overrides: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build safe LiteLLM extra kwargs for the agent LLM.
+
+    When ``agent_temperature`` is ``None`` (for models like Claude Haiku 5.5 that reject
+    non-default sampling parameters), ``temperature``, ``top_p``, and ``top_k`` are stripped.
+    """
+    merged: dict[str, Any] = {
+        str(k): v for k, v in run_config.agent_llm_args.items() if v is not None
+    }
+    if overrides:
+        for key, value in overrides.items():
+            key_str = str(key)
+            if value is None:
+                merged.pop(key_str, None)
+            else:
+                merged[key_str] = value
+
+    if run_config.agent_temperature is None:
+        for sampling_param in ("temperature", "top_p", "top_k"):
+            merged.pop(sampling_param, None)
+    return merged
 
 
 def build_user_llm_args(
@@ -148,6 +176,19 @@ def load_run_config(path: Path) -> RunConfig:
     )
     max_errors = int(raw.get("max_errors", 10))
     temperature = float(raw.get("temperature", 0.0))
+    if "agent_temperature" in raw:
+        raw_agent_temp = raw["agent_temperature"]
+        agent_temperature = None if raw_agent_temp is None else float(raw_agent_temp)
+    else:
+        agent_temperature = temperature
+
+    raw_agent_llm_args = raw.get("agent_llm_args")
+    if raw_agent_llm_args is None:
+        agent_llm_args: dict[str, Any] = {}
+    elif isinstance(raw_agent_llm_args, dict):
+        agent_llm_args = dict(raw_agent_llm_args)
+    else:
+        raise ValueError("agent_llm_args must be a JSON object when provided.")
 
     raw_user_llm_args = raw.get("user_llm_args")
     if raw_user_llm_args is None:
@@ -211,6 +252,8 @@ def load_run_config(path: Path) -> RunConfig:
         ),
         fallback_pricing_per_1m_tokens=pricing,
         role=role,
+        agent_temperature=agent_temperature,
+        agent_llm_args=agent_llm_args,
         user_llm_args=user_llm_args,
         agent_features=agent_features,
         orchestrator_max_steps=orchestrator_max_steps,

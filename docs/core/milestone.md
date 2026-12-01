@@ -27,8 +27,9 @@
 
 ### `M2.6-2`: `Claude Haiku 5.5` Support, Long-Context Warning & Ungrounded-Timestamp Guard
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
+- **Outcome:** Added `agent_temperature: float | None` and `agent_llm_args` across `config.py`, `litellm_client.py`, `manifest.py`, and `runner.py` (omitting `temperature`/`top_p`/`top_k` when `agent_temperature=None`, forwarding reasoning parameters past `drop_params=True`, parsing thinking/reasoning content blocks safely, stripping trailing assistant prefills, and logging `>= 100,000` prompt-token long-context warnings); parsed `long_context_threshold_tokens` and `supported_parameters` in `openrouter.py`; implemented domain-agnostic `ungrounded_timestamp_guard` in `types.py`/`guardrails.py`/`baseline_agent.py`; added `configs/m26_*.json` and offline tests; `ruff format/check` and `33/33` offline `pytest` pass.
 - **Scope:**
   1. **`Claude Haiku 5.5` Client & Config Support (`litellm_client.py`, `config.py`, `openrouter.py`, `manifest.py`, `runner.py`):**
      - Support `agent_temperature: float | None` in `RunConfig` and `LiteLLMClient` so `agent_temperature=None` omits `temperature`, `top_p`, and `top_k` completely from the LiteLLM payload (while preserving `temperature=0.0` default when omitted in legacy configs).

@@ -30,6 +30,7 @@ from eval_harness.config import (
     ModelPricing,
     RunConfig,
     bootstrap_runtime_env,
+    build_agent_llm_args,
     build_user_llm_args,
     load_run_config,
 )
@@ -275,6 +276,15 @@ def _build_manifest(
     )
     all_triggers = [gt for r in ordered_results for gt in r.guard_triggers]
     triggers_by_type = dict(sorted(Counter(gt.guard_type for gt in all_triggers).items()))
+    warnings = [
+        (
+            f"Long-context pricing tier warning: {r.task_id} reached "
+            f"max_turn_prompt_tokens={r.max_turn_prompt_tokens} (>= 100,000) "
+            f"across {r.long_context_turns_over_100k} turn(s)."
+        )
+        for r in ordered_results
+        if r.max_turn_prompt_tokens >= 100_000 or r.long_context_turns_over_100k > 0
+    ]
     return RunManifest(
         schema_version="1.0",
         run_id=run_id,
@@ -302,6 +312,8 @@ def _build_manifest(
         budget_exceeded=budget_guard.budget_exceeded,
         results=ordered_results,
         role=run_config.role,
+        agent_temperature=run_config.agent_temperature,
+        agent_llm_args=build_agent_llm_args(run_config),
         user_llm_args=dict(resolved_user_llm_args),
         tasks_scheduled=len(task_ids),
         agent_features=run_config.agent_features.to_dict(),
@@ -314,6 +326,7 @@ def _build_manifest(
         guard_triggers_recovered=sum(1 for gt in all_triggers if gt.recovered),
         guard_triggers_by_type=triggers_by_type,
         orchestrator_max_steps=run_config.orchestrator_max_steps,
+        warnings=warnings,
     )
 
 
@@ -372,11 +385,13 @@ def _build_tau2_task_executor(
         except Exception:
             user_tools = None
 
+        agent_llm_args = build_agent_llm_args(run_config)
         llm_client = LiteLLMClient(
             model=run_config.agent_llm,
-            temperature=run_config.temperature,
+            temperature=run_config.agent_temperature,
             prompt_price_per_1m=agent_prompt_rate,
             completion_price_per_1m=agent_completion_rate,
+            extra_kwargs=agent_llm_args,
         )
         baseline_agent = BaselineBankingAgent(
             llm_client=llm_client,
@@ -455,6 +470,10 @@ def _build_tau2_task_executor(
         )
         agent_turns = agent_state.turn_count if agent_state else 0
         stopped_reason = agent_state.stopped_reason if agent_state else None
+        max_turn_prompt_tokens = agent_state.max_turn_prompt_tokens if agent_state else 0
+        long_context_turns_over_100k = (
+            agent_state.long_context_turns_over_100k if agent_state else 0
+        )
 
         raw_guard_triggers = (
             [
@@ -562,6 +581,8 @@ def _build_tau2_task_executor(
             actual_billed_cost_usd=build_decimal_cost_float(task_actual_billed_usd),
             uncached_estimated_cost_usd=build_decimal_cost_float(task_uncached_usd),
             guard_triggers=guard_trigger_records,
+            max_turn_prompt_tokens=max_turn_prompt_tokens,
+            long_context_turns_over_100k=long_context_turns_over_100k,
         )
         trace_payload: dict[str, Any] = {
             "task_id": task_id,
@@ -571,6 +592,8 @@ def _build_tau2_task_executor(
             "termination_reason": termination_reason,
             "agent_turns": agent_turns,
             "stopped_reason": stopped_reason,
+            "max_turn_prompt_tokens": max_turn_prompt_tokens,
+            "long_context_turns_over_100k": long_context_turns_over_100k,
             "tool_calls": raw_tool_calls,
             "guard_triggers": raw_guard_triggers,
             "latency_ms": round(latency_ms, 2),
@@ -701,6 +724,11 @@ def _run_eval_batch(
             f"tokens={record.total_tokens} cost=${record.estimated_cost_usd:.6f}"
             + (f" error={record.error}" if record.error else "")
         )
+        if record.max_turn_prompt_tokens >= 100_000:
+            print(
+                f"WARNING: [{task_id}] single-turn prompt_tokens={record.max_turn_prompt_tokens} "
+                "crossed 100,000 (long-context pricing tier)."
+            )
 
         if result.aborted_for_budget:
             print("Budget ceiling reached; aborting remaining tasks.")
@@ -804,10 +832,15 @@ def main() -> int:
 
     print("Verified OpenRouter models:")
     for slug, info in model_infos.items():
+        extra_note = (
+            f", long_context_threshold={info.long_context_threshold_tokens}"
+            if info.long_context_threshold_tokens is not None
+            else ""
+        )
         print(
             f"  - {slug}: available={info.available}, supports_tools={info.supports_tools}, "
             f"prompt_per_1m=${info.prompt_price_per_1m}, "
-            f"completion_per_1m=${info.completion_price_per_1m}"
+            f"completion_per_1m=${info.completion_price_per_1m}{extra_note}"
         )
 
     if args.check_models_only:
@@ -848,6 +881,7 @@ def main() -> int:
                 "guard_triggers_total": manifest.guard_triggers_total,
                 "guard_triggers_recovered": manifest.guard_triggers_recovered,
                 "guard_triggers_by_type": manifest.guard_triggers_by_type,
+                "warnings": manifest.warnings,
                 "budget_exceeded": manifest.budget_exceeded,
             },
             indent=2,

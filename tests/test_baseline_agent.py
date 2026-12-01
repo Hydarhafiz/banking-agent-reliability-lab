@@ -706,3 +706,342 @@ def test_python_only_tool_guards_work_independently_from_prompt_grounding() -> N
     assert [tc.name for tc in reply.tool_calls] == ["unlock_discoverable_agent_tool"]
     assert [gt.guard_type for gt in state.guard_triggers] == ["direct_unknown_tool"]
     assert state.guard_triggers[0].recovered is True
+
+
+def test_litellm_client_omits_sampling_params_parses_thinking_and_blocks_prefill(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_calls: list[dict[str, object]] = []
+
+    def _fake_completion(**kwargs: object) -> SimpleNamespace:
+        captured_calls.append(dict(kwargs))
+        if len(captured_calls) == 1:
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="tool_calls",
+                        message=SimpleNamespace(
+                            content=[
+                                {"type": "thinking", "thinking": "Checking tool schema first."},
+                            ],
+                            tool_calls=[
+                                SimpleNamespace(
+                                    id="tc_think",
+                                    function=SimpleNamespace(
+                                        name="KB_search",
+                                        arguments='{"query": "wire fee"}',
+                                    ),
+                                )
+                            ],
+                        ),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=120, completion_tokens=30, total_tokens=150),
+            )
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(
+                        content=[
+                            {"type": "reasoning", "text": "internal thought"},
+                            {"type": "text", "text": "Wire fee is $25."},
+                        ],
+                        tool_calls=None,
+                    ),
+                )
+            ],
+            usage=SimpleNamespace(prompt_tokens=180, completion_tokens=20, total_tokens=200),
+        )
+
+    monkeypatch.setattr("agent_core.litellm_client.litellm.completion", _fake_completion)
+
+    client = LiteLLMClient(
+        "openrouter/anthropic/claude-haiku-5.5",
+        temperature=None,
+        extra_kwargs={"reasoning_effort": "medium", "top_p": 0.9, "top_k": 40},
+    )
+
+    resp1 = client.complete(
+        [
+            AgentMessage(role="system", content="You are helpful."),
+            AgentMessage(role="user", content="What is the wire fee?"),
+            AgentMessage(role="assistant", content="Trailing prefill should not be sent"),
+        ],
+        _sample_tools(),
+    )
+    assert resp1.content is None
+    assert len(resp1.tool_calls) == 1
+    assert resp1.tool_calls[0].name == "KB_search"
+    assert resp1.tool_calls[0].arguments == {"query": "wire fee"}
+
+    sent_kwargs = captured_calls[0]
+    for param in ("temperature", "top_p", "top_k"):
+        assert param not in sent_kwargs
+    assert sent_kwargs["reasoning_effort"] == "medium"
+    assert "reasoning_effort" in sent_kwargs["allowed_openai_params"]
+    assert [m["role"] for m in sent_kwargs["messages"]] == ["system", "user"]
+
+    resp2 = client.complete(
+        [
+            AgentMessage(role="system", content="You are helpful."),
+            AgentMessage(role="user", content="Answer me."),
+        ],
+        [],
+    )
+    assert resp2.content == "Wire fee is $25."
+    assert resp2.tool_calls == ()
+
+    with pytest.raises(ValueError, match="trailing assistant prefill"):
+        client.complete(
+            [
+                AgentMessage(role="system", content="You are helpful."),
+                AgentMessage(role="assistant", content="Only assistant"),
+            ],
+            [],
+        )
+
+
+def _timestamp_guard_tools(*, include_clock: bool) -> list[ToolSpec]:
+    tools = [
+        ToolSpec(
+            name="read_account_events",
+            description="Read account events for a record ID.",
+            parameters={
+                "type": "object",
+                "properties": {"record_id": {"type": "string"}},
+                "required": ["record_id"],
+            },
+            mutates_state=False,
+        ),
+        ToolSpec(
+            name="record_audit_event",
+            description="Write an audit event with a timestamp.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "record_id": {"type": "string"},
+                    "event_date": {"type": "string"},
+                    "recorded_at": {"type": "string"},
+                },
+                "required": ["record_id", "recorded_at"],
+            },
+            mutates_state=True,
+        ),
+        ToolSpec(
+            name="call_discoverable_agent_tool",
+            description="Call a discoverable tool",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "agent_tool_name": {"type": "string"},
+                    "arguments": {"type": "string"},
+                },
+            },
+            mutates_state=True,
+        ),
+    ]
+    if include_clock:
+        tools.append(
+            ToolSpec(
+                name="fetch_clock",
+                description="Fetch the current time from the system clock.",
+                parameters={"type": "object", "properties": {}},
+                mutates_state=False,
+            )
+        )
+    return tools
+
+
+def test_ungrounded_timestamp_guard_blocks_fabricated_and_allows_clock_and_observed() -> None:
+    guard_cfg = AgentFeatureConfig(ungrounded_timestamp_guard=True)
+
+    # 1) Blocks fabricated timestamp before clock tool call, allows pure dates, unlocks after clock
+    llm_block_then_clock = FakeLLMClient(
+        [
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m1",
+                        name="record_audit_event",
+                        arguments={
+                            "record_id": "rec_1",
+                            "event_date": "09/12/1993",
+                            "recorded_at": "2025-06-18 14:30:00 EST",
+                        },
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="c1", name="fetch_clock", arguments={}),),
+                usage=TokenUsage(prompt_tokens=60, completion_tokens=10, total_tokens=70),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m2",
+                        name="record_audit_event",
+                        arguments={
+                            "record_id": "rec_1",
+                            "event_date": "09/12/1993",
+                            "recorded_at": "2025-11-14 03:40:00 EST",
+                        },
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=70, completion_tokens=10, total_tokens=80),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent = BaselineBankingAgent(
+        llm_client=llm_block_then_clock,
+        tools=_timestamp_guard_tools(include_clock=True),
+        domain_policy="Policy.",
+        max_turns=10,
+        features=guard_cfg,
+    )
+    state = agent.init_state()
+
+    reply, state = agent.step(AgentMessage(role="user", content="Log my audit."), state)
+    assert [tc.name for tc in reply.tool_calls] == ["fetch_clock"]
+    assert len(state.guard_triggers) == 1
+    assert state.guard_triggers[0].guard_type == "ungrounded_timestamp"
+    assert state.guard_triggers[0].recovered is True
+    blocked_msgs = [m for m in state.messages if m.role == "tool" and m.tool_call_id == "m1"]
+    assert len(blocked_msgs) == 1
+    assert "argument `recorded_at` contains a timestamp (`2025-06-18 14:30:00 EST`)" in (
+        blocked_msgs[0].content or ""
+    )
+    assert "Call `fetch_clock` first" in (blocked_msgs[0].content or "")
+
+    reply, state = agent.step(
+        AgentMessage(
+            role="tool",
+            tool_call_id="c1",
+            content="The current time is 2025-11-14 03:40:00 EST.",
+        ),
+        state,
+    )
+    assert state.clock_tool_called is True
+    assert [tc.name for tc in reply.tool_calls] == ["record_audit_event"]
+    assert len(state.guard_triggers) == 1
+
+    # 2) Allows timestamps observed in user messages or prior tool outputs without clock call
+    llm_observed = FakeLLMClient(
+        [
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m_user",
+                        name="record_audit_event",
+                        arguments={
+                            "record_id": "rec_2",
+                            "recorded_at": "2025-11-10T09:15:00Z",
+                        },
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(id="r_ev", name="read_account_events", arguments={"record_id": "2"}),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m_tool",
+                        name="call_discoverable_agent_tool",
+                        arguments={
+                            "agent_tool_name": "annotate_event_1234",
+                            "arguments": '{"occurred_at": "2025-11-11 16:45:00"}',
+                        },
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent_obs = BaselineBankingAgent(
+        llm_client=llm_observed,
+        tools=_timestamp_guard_tools(include_clock=True),
+        domain_policy="Policy.",
+        max_turns=10,
+        features=guard_cfg,
+    )
+    state_obs = agent_obs.init_state()
+    reply, state_obs = agent_obs.step(
+        AgentMessage(role="user", content="Failure happened at 2025-11-10T09:15:00Z."),
+        state_obs,
+    )
+    assert [tc.id for tc in reply.tool_calls] == ["m_user"]
+    assert state_obs.guard_triggers == []
+
+    reply, state_obs = agent_obs.step(
+        AgentMessage(role="tool", tool_call_id="m_user", content="Recorded."),
+        state_obs,
+    )
+    assert [tc.id for tc in reply.tool_calls] == ["r_ev"]
+
+    reply, state_obs = agent_obs.step(
+        AgentMessage(
+            role="tool",
+            tool_call_id="r_ev",
+            content='{"last_event": "2025-11-11 16:45:00"}',
+        ),
+        state_obs,
+    )
+    assert [tc.id for tc in reply.tool_calls] == ["m_tool"]
+    assert state_obs.guard_triggers == []
+
+    # 3) Stays inactive when no clock tool exists in the active schema
+    llm_no_clock = FakeLLMClient(
+        [
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m_noclock",
+                        name="record_audit_event",
+                        arguments={"record_id": "rec_3", "recorded_at": "2025-06-18 14:30:00"},
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent_no_clock = BaselineBankingAgent(
+        llm_client=llm_no_clock,
+        tools=_timestamp_guard_tools(include_clock=False),
+        domain_policy="Policy.",
+        max_turns=5,
+        features=guard_cfg,
+    )
+    state_no_clock = agent_no_clock.init_state()
+    reply, state_no_clock = agent_no_clock.step(
+        AgentMessage(role="user", content="Log event"),
+        state_no_clock,
+    )
+    assert [tc.id for tc in reply.tool_calls] == ["m_noclock"]
+    assert state_no_clock.guard_triggers == []

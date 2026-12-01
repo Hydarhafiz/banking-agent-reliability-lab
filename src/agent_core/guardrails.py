@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +26,36 @@ _READ_ONLY_NAME_PREFIXES = (
     "query_",
     "grep",
     "kb_search",
+)
+
+_CLOCK_NAME_PATTERN = re.compile(
+    r"(?:current_time|get_time|clock|current_timestamp|system_time|server_time|time_now|(?:^|_)now(?:_|$))",
+    re.IGNORECASE,
+)
+_CLOCK_DESC_PATTERN = re.compile(
+    r"\b(?:current time|current timestamp|current date and time|"
+    r"system clock|clock time|time now)\b",
+    re.IGNORECASE,
+)
+
+_TIMESTAMP_PATTERNS = (
+    # ISO-8601 or YYYY-MM-DD[T ]HH:MM[:SS][.frac][tz]
+    re.compile(
+        r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?"
+        r"(?:Z|[+-]\d{2}:?\d{2}|[ ]?[A-Z]{2,5})?\b"
+    ),
+    # MM/DD/YYYY HH:MM[:SS][ AM/PM][ TZ]
+    re.compile(
+        r"\b\d{2}/\d{2}/\d{4}[ ]\d{2}:\d{2}(?::\d{2})?"
+        r"(?:[ ]?(?:AM|PM|am|pm))?(?:[ ]?[A-Z]{2,5})?\b"
+    ),
+    # Standalone HH:MM:SS[.frac][ AM/PM][ TZ]
+    re.compile(
+        r"\b(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?"
+        r"(?:[ ]?(?:AM|PM|am|pm))?(?:[ ]?(?:Z|[A-Z]{2,5}|[+-]\d{2}:?\d{2}))?\b"
+    ),
+    # Standalone 12-hour HH:MM AM/PM [TZ]
+    re.compile(r"\b(?:0?[1-9]|1[0-2]):[0-5]\d[ ]?(?:AM|PM|am|pm)(?:[ ]?[A-Z]{2,5})?\b"),
 )
 
 
@@ -104,6 +134,81 @@ def is_mutating_tool(tool_name: str, tool_specs: Mapping[str, ToolSpec]) -> bool
     return not lowered.startswith(_READ_ONLY_NAME_PREFIXES)
 
 
+def detect_clock_tool(tool_specs: Mapping[str, ToolSpec]) -> str | None:
+    """Inspect active ToolSpecs for a zero-required-param read-only current-time/clock tool."""
+    candidates: list[str] = []
+    for spec in tool_specs.values():
+        if is_mutating_tool(spec.name, tool_specs):
+            continue
+        required_params = spec.parameters.get("required") or []
+        if required_params:
+            continue
+        if _CLOCK_NAME_PATTERN.search(spec.name) or _CLOCK_DESC_PATTERN.search(spec.description):
+            candidates.append(spec.name)
+    return sorted(candidates)[0] if candidates else None
+
+
+def normalize_timestamp(value: str) -> str:
+    """Normalize a timestamp string for grounded comparison across whitespace and casing."""
+    return " ".join(value.strip().lower().split())
+
+
+def extract_timestamps(text: str) -> list[str]:
+    """Extract unique timestamp/datetime substrings from text in appearance order."""
+    if not text:
+        return []
+    matches: list[tuple[int, int, str]] = []
+    for pattern in _TIMESTAMP_PATTERNS:
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if any(s <= start and end <= e for s, e, _ in matches):
+                continue
+            matches.append((start, end, match.group(0)))
+    matches.sort(key=lambda item: item[0])
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for _, _, raw in matches:
+        norm = normalize_timestamp(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            ordered.append(raw)
+    return ordered
+
+
+def record_observed_timestamps(text: str | None, state: AgentState) -> None:
+    """Record any timestamps observed in user messages or tool outputs into AgentState."""
+    if not text:
+        return
+    for ts in extract_timestamps(text):
+        state.observed_timestamps.add(normalize_timestamp(ts))
+
+
+def _is_timestamp_observed(raw_ts: str, observed_timestamps: set[str]) -> bool:
+    norm = normalize_timestamp(raw_ts)
+    if not norm:
+        return True
+    return norm in observed_timestamps or any(norm in obs for obs in observed_timestamps)
+
+
+def _iter_argument_timestamps(
+    value: Any,
+    *,
+    arg_name: str = "",
+) -> Iterator[tuple[str, str]]:
+    """Recursively yield (arg_name, timestamp_substring) pairs from tool arguments."""
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _iter_argument_timestamps(item, arg_name=str(key))
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_argument_timestamps(item, arg_name=arg_name)
+        return
+    if isinstance(value, str):
+        for ts in extract_timestamps(value):
+            yield (arg_name or "arguments", ts)
+
+
 def _format_unknown_tool_message(
     tool_name: str,
     active_tool_names: set[str],
@@ -158,6 +263,7 @@ def evaluate_tool_calls(
 
     batch_search_keys: set[tuple[str, str]] = set()
     batch_mutating_key = state.last_executed_mutating_call
+    clock_tool_name = detect_clock_tool(tool_specs) if features.ungrounded_timestamp_guard else None
 
     is_search_only_turn = bool(tool_calls) and all(
         tc.name in search_tool_names for tc in tool_calls
@@ -214,6 +320,41 @@ def evaluate_tool_calls(
                             guard_type="un_unlocked_discoverable_tool",
                             tool_name=tc.name,
                             detail=target,
+                        ),
+                    )
+                )
+                continue
+
+        if (
+            clock_tool_name is not None
+            and not state.clock_tool_called
+            and is_mutating_tool(tc.name, tool_specs)
+        ):
+            canonical_args = canonicalize_value(dict(tc.arguments))
+            ungrounded = next(
+                (
+                    (arg_name, ts_val)
+                    for arg_name, ts_val in _iter_argument_timestamps(canonical_args)
+                    if not _is_timestamp_observed(ts_val, state.observed_timestamps)
+                ),
+                None,
+            )
+            if ungrounded is not None:
+                arg_name, ts_val = ungrounded
+                msg = (
+                    f"Blocked: argument `{arg_name}` contains a timestamp (`{ts_val}`) that was "
+                    f"not observed in any user message or tool output. Call `{clock_tool_name}` "
+                    f"first to get the exact current time, then retry."
+                )
+                blocked.append(
+                    BlockedToolResult(
+                        tool_call=tc,
+                        message=msg,
+                        trigger=GuardTrigger(
+                            turn=state.turn_count,
+                            guard_type="ungrounded_timestamp",
+                            tool_name=tc.name,
+                            detail=f"{arg_name}={ts_val}",
                         ),
                     )
                 )
@@ -312,11 +453,14 @@ def apply_incoming_messages(
     features: AgentFeatureConfig,
 ) -> None:
     """Update session tracking state from incoming user and tool messages."""
+    clock_tool_name = detect_clock_tool(tool_specs) if features.ungrounded_timestamp_guard else None
     for msg in incoming_list:
         if msg.role == "user":
             state.consecutive_search_turns = 0
             state.consecutive_search_cap_blocks = 0
             state.last_executed_mutating_call = None
+            if features.ungrounded_timestamp_guard:
+                record_observed_timestamps(msg.content, state)
             continue
 
         if msg.role != "tool" or not msg.tool_call_id:
@@ -330,6 +474,11 @@ def apply_incoming_messages(
         is_error = resp_text.startswith("Error:")
         if is_error:
             continue
+
+        if features.ungrounded_timestamp_guard:
+            record_observed_timestamps(msg.content, state)
+            if clock_tool_name is not None and tc.name == clock_tool_name:
+                state.clock_tool_called = True
 
         if tc.name == features.unlock_tool_name:
             target = str(tc.arguments.get(features.discoverable_tool_arg) or "").strip()

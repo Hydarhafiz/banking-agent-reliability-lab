@@ -99,6 +99,7 @@ class AgentFeatureConfig:
     duplicate_search_blocker: bool = False
     consecutive_search_cap: int = 0
     search_cap_backoff_blocks: int = 2
+    ungrounded_timestamp_guard: bool = False
     unlock_tool_name: str = "unlock_discoverable_agent_tool"
     call_tool_name: str = "call_discoverable_agent_tool"
     discoverable_tool_arg: str = "agent_tool_name"
@@ -124,6 +125,7 @@ class AgentFeatureConfig:
                 self.duplicate_mutating_guard,
                 self.duplicate_search_blocker,
                 self.consecutive_search_cap > 0,
+                self.ungrounded_timestamp_guard,
             )
         )
 
@@ -148,6 +150,7 @@ class AgentFeatureConfig:
             duplicate_search_blocker=bool(raw.get("duplicate_search_blocker", False)),
             consecutive_search_cap=int(raw.get("consecutive_search_cap", 0) or 0),
             search_cap_backoff_blocks=search_cap_backoff_blocks,
+            ungrounded_timestamp_guard=bool(raw.get("ungrounded_timestamp_guard", False)),
             unlock_tool_name=str(raw.get("unlock_tool_name", "unlock_discoverable_agent_tool")),
             call_tool_name=str(raw.get("call_tool_name", "call_discoverable_agent_tool")),
             discoverable_tool_arg=str(raw.get("discoverable_tool_arg", "agent_tool_name")),
@@ -164,6 +167,7 @@ class AgentFeatureConfig:
             "duplicate_search_blocker": self.duplicate_search_blocker,
             "consecutive_search_cap": self.consecutive_search_cap,
             "search_cap_backoff_blocks": self.search_cap_backoff_blocks,
+            "ungrounded_timestamp_guard": self.ungrounded_timestamp_guard,
             "unlock_tool_name": self.unlock_tool_name,
             "call_tool_name": self.call_tool_name,
             "discoverable_tool_arg": self.discoverable_tool_arg,
@@ -197,6 +201,8 @@ class AgentState:
     total_uncached_estimated_cost_usd: Decimal = Decimal("0")
     actual_cost_missing_turns: int = 0
     total_latency_ms: float = 0.0
+    max_turn_prompt_tokens: int = 0
+    long_context_turns_over_100k: int = 0
     stopped_reason: str | None = None
     unlocked_discoverable_tools: set[str] = field(default_factory=set)
     pending_tool_calls: dict[str, ToolCall] = field(default_factory=dict)
@@ -204,5 +210,7 @@ class AgentState:
     seen_search_keys: set[tuple[str, str]] = field(default_factory=set)
     consecutive_search_turns: int = 0
     consecutive_search_cap_blocks: int = 0
+    clock_tool_called: bool = False
+    observed_timestamps: set[str] = field(default_factory=set)
     guard_triggers: list[GuardTrigger] = field(default_factory=list)
     pending_recovery_indices: list[int] = field(default_factory=list)

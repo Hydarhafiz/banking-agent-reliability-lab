@@ -20,6 +20,9 @@ from agent_core.types import (
 
 FORBIDDEN_MODEL_SLUGS = frozenset({"openrouter/auto"})
 ONE_MILLION = Decimal("1000000")
+_OMITTED_SAMPLING_PARAMS = ("temperature", "top_p", "top_k")
+_THINKING_BLOCK_TYPES = frozenset({"thinking", "reasoning", "redacted_thinking"})
+_PASSTHROUGH_REASONING_PARAMS = ("reasoning_effort", "reasoning", "include_reasoning")
 
 
 def compute_token_cost_usd(
@@ -169,6 +172,52 @@ def _parse_tool_arguments(raw_args: Any) -> dict[str, Any]:
     return {"_raw_value": str(raw_args)}
 
 
+def _extract_message_text(raw_content: Any) -> str | None:
+    """Extract plain assistant text from string or structured thinking/text content blocks."""
+    if raw_content is None:
+        return None
+    if isinstance(raw_content, str):
+        return raw_content
+    if isinstance(raw_content, (list, tuple)):
+        text_parts: list[str] = []
+        for block in raw_content:
+            if isinstance(block, str):
+                if block:
+                    text_parts.append(block)
+                continue
+            block_type = str(_get_field(block, "type", "") or "").strip().lower()
+            if block_type in _THINKING_BLOCK_TYPES:
+                continue
+            if block_type in {"", "text", "output_text"}:
+                text = _get_field(block, "text")
+                if text is None and block_type in {"text", "output_text"}:
+                    text = _get_field(block, "content")
+                if isinstance(text, str) and text:
+                    text_parts.append(text)
+        if not text_parts:
+            return None
+        return "\n".join(text_parts)
+    return str(raw_content)
+
+
+def _extract_tool_calls(raw_message: Any) -> tuple[ToolCall, ...]:
+    """Normalize tool calls from object- or mapping-shaped LiteLLM assistant messages."""
+    raw_tool_calls = _get_field(raw_message, "tool_calls") or []
+    parsed: list[ToolCall] = []
+    for idx, tc in enumerate(raw_tool_calls):
+        fn = _get_field(tc, "function")
+        name = str(_get_field(fn, "name", "") or "")
+        raw_args = _get_field(fn, "arguments")
+        parsed.append(
+            ToolCall(
+                id=str(_get_field(tc, "id", "") or f"call_{idx}"),
+                name=name,
+                arguments=_parse_tool_arguments(raw_args),
+            )
+        )
+    return tuple(parsed)
+
+
 def _to_openai_messages(messages: list[AgentMessage]) -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for msg in messages:
@@ -199,6 +248,15 @@ def _to_openai_messages(messages: list[AgentMessage]) -> list[dict[str, Any]]:
                 for tc in msg.tool_calls
             ]
         payload.append(entry)
+
+    # Never send a trailing assistant prefill message (models like Claude Haiku 5.5 return 400).
+    while payload and payload[-1]["role"] == "assistant" and not payload[-1].get("tool_calls"):
+        payload.pop()
+    if not payload or payload[-1]["role"] in {"assistant", "system"}:
+        raise ValueError(
+            "Conversation must end with a user or tool message; "
+            "trailing assistant prefill is not supported."
+        )
     return payload
 
 
@@ -225,7 +283,7 @@ class LiteLLMClient:
         self,
         model: str,
         *,
-        temperature: float = 0.0,
+        temperature: float | None = 0.0,
         prompt_price_per_1m: Decimal | None = None,
         completion_price_per_1m: Decimal | None = None,
         extra_kwargs: dict[str, Any] | None = None,
@@ -241,23 +299,44 @@ class LiteLLMClient:
         self.completion_price_per_1m = completion_price_per_1m
         self.extra_kwargs = dict(extra_kwargs or {})
 
-    def complete(
+    def build_completion_kwargs(
         self,
         messages: list[AgentMessage],
         tools: list[ToolSpec],
-    ) -> LLMResponse:
+    ) -> dict[str, Any]:
+        """Build the sanitized LiteLLM completion keyword payload."""
         openai_messages = _to_openai_messages(messages)
         openai_tools = _to_openai_tools(tools)
 
         call_kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": openai_messages,
-            "temperature": self.temperature,
             **self.extra_kwargs,
         }
+        if self.temperature is not None:
+            call_kwargs["temperature"] = self.temperature
+        else:
+            for param in _OMITTED_SAMPLING_PARAMS:
+                call_kwargs.pop(param, None)
+
+        reasoning_keys = [key for key in _PASSTHROUGH_REASONING_PARAMS if key in call_kwargs]
+        if reasoning_keys:
+            existing_allowed = list(call_kwargs.get("allowed_openai_params") or [])
+            call_kwargs["allowed_openai_params"] = list(
+                dict.fromkeys([*existing_allowed, *reasoning_keys])
+            )
+
         if openai_tools is not None:
             call_kwargs["tools"] = openai_tools
             call_kwargs["tool_choice"] = "auto"
+        return call_kwargs
+
+    def complete(
+        self,
+        messages: list[AgentMessage],
+        tools: list[ToolSpec],
+    ) -> LLMResponse:
+        call_kwargs = self.build_completion_kwargs(messages, tools)
 
         start = time.perf_counter()
         response = litellm.completion(**call_kwargs)
@@ -265,17 +344,8 @@ class LiteLLMClient:
 
         choice = response.choices[0]
         raw_message = choice.message
-        content: str | None = getattr(raw_message, "content", None)
-
-        raw_tool_calls = getattr(raw_message, "tool_calls", None) or []
-        tool_calls = tuple(
-            ToolCall(
-                id=str(getattr(tc, "id", "") or f"call_{idx}"),
-                name=str(tc.function.name),
-                arguments=_parse_tool_arguments(tc.function.arguments),
-            )
-            for idx, tc in enumerate(raw_tool_calls)
-        )
+        content = _extract_message_text(_get_field(raw_message, "content"))
+        tool_calls = _extract_tool_calls(raw_message)
 
         usage = extract_usage_metrics(
             response,
@@ -289,5 +359,5 @@ class LiteLLMClient:
             usage=usage,
             latency_ms=latency_ms,
             model=self.model,
-            finish_reason=getattr(choice, "finish_reason", None),
+            finish_reason=_get_field(choice, "finish_reason"),
         )
