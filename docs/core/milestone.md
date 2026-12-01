@@ -39,8 +39,9 @@
 
 ### `M2.5-3`: `B0_40` & `B5` Dev Runs, Diagnostics & Refinement Report
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Executed `B0_40` (`1/20` [`5.0%`], `39.33%` macro recall, `1/20` max-turns, `4/2` direct/un-unlocked tool errors, `15,043,349` tokens, `$0.520926` billed) and `B5` (`1/20` [`5.0%`], `40.95%` macro recall, `1/20` max-turns, `0/0` tool errors, `36` triggers / `32` recovered / `0` false blocks, `13,252,768` tokens, `$0.431932` billed) on `20` `dev` tasks (`max_turns=40`, `orchestrator_max_steps=200`, `seed=42`, `num_trials=1`); verified `task_034` stayed Passing and `task_073` avoided cap-retry burn (`3` triggers vs. `10` in `B4`); published `docs/m25_refinement_report.md` recommending `B5` freeze over `B0_40` for M3 and saved sanitized sample manifests under `artifacts/samples/`. Total M2.5 OpenRouter spend: `$0.952858` USD (`$1.315103` uncached estimate).
 - **Scope:**
   - Verify OpenRouter models (`--check-models-only`), then execute `B0_40` (`configs/m25_dev_b0_40turns.json`) and `B5` (`configs/m25_dev_b5_refined.json`) on all `20` `dev` tasks (`bm25`, `max_turns=40`, `orchestrator_max_steps=200`, `num_trials=1`, `seed=42`, `max_run_cost_usd=$2.00`).
   - Run offline diagnostics (`eval_harness.diagnostics`) on both runs.
