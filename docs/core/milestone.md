@@ -37,8 +37,9 @@
 
 ### `M2.8-2`: Step 1 — Haiku Oracle Diagnostic (`golden_retrieval` on `H1 low`) & Gate Check
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Executed `configs/m28_dev_h1_oracle_golden.json` on all `20` `dev` tasks (`7/20` [`35.0%`] `pass^1` vs. `2/20` [`10.0%`] for `H1 bm25`, `0/20` `max_turns` hits, `0/0` direct/un-unlocked tool errors, `33/32` guard triggers/recovered with `0` false blocks, `50.37s` p50 / `110.39s` p95 latency, `6,374,654` tokens, `91.88%` cache hit rate, `0` `≥100k` turn warnings, `$0.271757` actual billed USD vs. `$0.862537` uncached estimate). 2×2 matrix vs. `H1 bm25`: `2` Passed Both (`task_004`, `task_034`), `5` Passed Golden Only (`task_017`, `task_029`, `task_058`, `task_073`, `task_098`), `13` Failed Both, `0` Passed BM25 Only. **GO GATE PASSED (`7/20 >= 6/20`)** — proceeding to Step 2 (`H2` `qwen_embeddings` & `H3` `qwen_embeddings_grep`). Saved `artifacts/samples/m28_dev_h1_oracle_golden_manifest.sample.json`.
 - **Scope:**
   - Verify OpenRouter models (`--check-models-only`) and run `configs/m28_dev_h1_oracle_golden.json` on all `20` `dev` tasks (`--run-id m28_dev_h1_oracle_golden`, resuming via `--resume-dir` on transient `429` if needed).
   - Run `eval_harness.diagnostics` against `m26_dev_h1_haiku_b5plus` (`H1 bm25`) to build the 2×2 Oracle matrix and save sanitized sample manifest `artifacts/samples/m28_dev_h1_oracle_golden_manifest.sample.json`.
