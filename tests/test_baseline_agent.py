@@ -780,6 +780,7 @@ def test_litellm_client_omits_sampling_params_parses_thinking_and_blocks_prefill
         assert param not in sent_kwargs
     assert sent_kwargs["reasoning_effort"] == "medium"
     assert "reasoning_effort" in sent_kwargs["allowed_openai_params"]
+    assert sent_kwargs["extra_body"] == {"cache_control": {"type": "ephemeral"}}
     assert [m["role"] for m in sent_kwargs["messages"]] == ["system", "user"]
 
     resp2 = client.complete(
@@ -822,7 +823,7 @@ def _timestamp_guard_tools(*, include_clock: bool) -> list[ToolSpec]:
                 "properties": {
                     "record_id": {"type": "string"},
                     "event_date": {"type": "string"},
-                    "recorded_at": {"type": "string"},
+                    "recorded_at": {"type": "string", "description": "Audit timestamp"},
                 },
                 "required": ["record_id", "recorded_at"],
             },
@@ -1045,3 +1046,43 @@ def test_ungrounded_timestamp_guard_blocks_fabricated_and_allows_clock_and_obser
     )
     assert [tc.id for tc in reply.tool_calls] == ["m_noclock"]
     assert state_no_clock.guard_triggers == []
+
+    # 4) Blocks literal placeholder values ("PLACEHOLDER") in timestamp args before clock call
+    llm_placeholder = FakeLLMClient(
+        [
+            LLMResponse(
+                content=None,
+                tool_calls=(
+                    ToolCall(
+                        id="m_ph",
+                        name="record_audit_event",
+                        arguments={"record_id": "rec_4", "recorded_at": "PLACEHOLDER"},
+                    ),
+                ),
+                usage=TokenUsage(prompt_tokens=50, completion_tokens=10, total_tokens=60),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+            LLMResponse(
+                content=None,
+                tool_calls=(ToolCall(id="c_ph", name="fetch_clock", arguments={}),),
+                usage=TokenUsage(prompt_tokens=60, completion_tokens=10, total_tokens=70),
+                latency_ms=5.0,
+                model="fake-model",
+            ),
+        ]
+    )
+    agent_ph = BaselineBankingAgent(
+        llm_client=llm_placeholder,
+        tools=_timestamp_guard_tools(include_clock=True),
+        domain_policy="Policy.",
+        max_turns=5,
+        features=guard_cfg,
+    )
+    state_ph = agent_ph.init_state()
+    reply, state_ph = agent_ph.step(AgentMessage(role="user", content="Log audit"), state_ph)
+    assert [tc.name for tc in reply.tool_calls] == ["fetch_clock"]
+    assert len(state_ph.guard_triggers) == 1
+    assert state_ph.guard_triggers[0].guard_type == "ungrounded_timestamp"
+    assert state_ph.guard_triggers[0].detail == "recorded_at=PLACEHOLDER"
+    assert state_ph.guard_triggers[0].recovered is True

@@ -25,6 +25,11 @@ _THINKING_BLOCK_TYPES = frozenset({"thinking", "reasoning", "redacted_thinking"}
 _PASSTHROUGH_REASONING_PARAMS = ("reasoning_effort", "reasoning", "include_reasoning")
 
 
+def _supports_openrouter_anthropic_caching(model: str) -> bool:
+    lowered = model.strip().lower()
+    return lowered.startswith("openrouter/") and ("anthropic/" in lowered or "claude" in lowered)
+
+
 def compute_token_cost_usd(
     prompt_tokens: int,
     completion_tokens: int,
@@ -325,6 +330,14 @@ class LiteLLMClient:
             call_kwargs["allowed_openai_params"] = list(
                 dict.fromkeys([*existing_allowed, *reasoning_keys])
             )
+
+        if (
+            _supports_openrouter_anthropic_caching(self.model)
+            and "cache_control" not in call_kwargs
+        ):
+            extra_body = dict(call_kwargs.get("extra_body") or {})
+            extra_body.setdefault("cache_control", {"type": "ephemeral"})
+            call_kwargs["extra_body"] = extra_body
 
         if openai_tools is not None:
             call_kwargs["tools"] = openai_tools

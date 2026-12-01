@@ -57,6 +57,23 @@ _TIMESTAMP_PATTERNS = (
     # Standalone 12-hour HH:MM AM/PM [TZ]
     re.compile(r"\b(?:0?[1-9]|1[0-2]):[0-5]\d[ ]?(?:AM|PM|am|pm)(?:[ ]?[A-Z]{2,5})?\b"),
 )
+_TIMESTAMP_ARG_HINT_PATTERN = re.compile(
+    r"(?:timestamp|time_verified|verified_at|created_at|updated_at|occurred_at|current_time)",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_TIMESTAMP_VALUES = frozenset(
+    {
+        "placeholder",
+        "tbd",
+        "todo",
+        "unknown",
+        "n/a",
+        "na",
+        "none",
+        "current_time",
+        "timestamp",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -190,23 +207,57 @@ def _is_timestamp_observed(raw_ts: str, observed_timestamps: set[str]) -> bool:
     return norm in observed_timestamps or any(norm in obs for obs in observed_timestamps)
 
 
+def _is_placeholder_timestamp(
+    arg_name: str,
+    raw_value: str,
+    spec: ToolSpec | None,
+) -> bool:
+    stripped = raw_value.strip()
+    if not stripped:
+        return False
+    lowered = stripped.lower()
+    is_placeholder = lowered in _PLACEHOLDER_TIMESTAMP_VALUES or (
+        stripped.startswith("<") and stripped.endswith(">")
+    )
+    if not is_placeholder:
+        return False
+
+    if _TIMESTAMP_ARG_HINT_PATTERN.search(arg_name):
+        return True
+    if spec is not None:
+        props = spec.parameters.get("properties")
+        if isinstance(props, Mapping):
+            prop_meta = props.get(arg_name)
+            if isinstance(prop_meta, Mapping):
+                desc = str(prop_meta.get("description") or "")
+                if "timestamp" in desc.lower() or "current time" in desc.lower():
+                    return True
+    return False
+
+
 def _iter_argument_timestamps(
     value: Any,
     *,
     arg_name: str = "",
+    spec: ToolSpec | None = None,
 ) -> Iterator[tuple[str, str]]:
     """Recursively yield (arg_name, timestamp_substring) pairs from tool arguments."""
     if isinstance(value, Mapping):
         for key, item in value.items():
-            yield from _iter_argument_timestamps(item, arg_name=str(key))
+            yield from _iter_argument_timestamps(item, arg_name=str(key), spec=spec)
         return
     if isinstance(value, (list, tuple)):
         for item in value:
-            yield from _iter_argument_timestamps(item, arg_name=arg_name)
+            yield from _iter_argument_timestamps(item, arg_name=arg_name, spec=spec)
         return
     if isinstance(value, str):
-        for ts in extract_timestamps(value):
-            yield (arg_name or "arguments", ts)
+        effective_arg = arg_name or "arguments"
+        extracted = extract_timestamps(value)
+        if extracted:
+            for ts in extracted:
+                yield (effective_arg, ts)
+        elif _is_placeholder_timestamp(effective_arg, value, spec):
+            yield (effective_arg, value.strip())
 
 
 def _format_unknown_tool_message(
@@ -331,10 +382,13 @@ def evaluate_tool_calls(
             and is_mutating_tool(tc.name, tool_specs)
         ):
             canonical_args = canonicalize_value(dict(tc.arguments))
+            tool_spec = tool_specs.get(tc.name)
             ungrounded = next(
                 (
                     (arg_name, ts_val)
-                    for arg_name, ts_val in _iter_argument_timestamps(canonical_args)
+                    for arg_name, ts_val in _iter_argument_timestamps(
+                        canonical_args, spec=tool_spec
+                    )
                     if not _is_timestamp_observed(ts_val, state.observed_timestamps)
                 ),
                 None,

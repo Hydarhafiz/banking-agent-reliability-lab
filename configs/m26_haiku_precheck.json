@@ -9,7 +9,7 @@
   "agent_llm": "openrouter/anthropic/claude-haiku-5.5",
   "agent_temperature": null,
   "agent_llm_args": {
-    "reasoning_effort": "medium"
+    "reasoning_effort": "low"
   },
   "user_llm": "openrouter/openai/gpt-4.1-mini",
   "user_llm_args": {
