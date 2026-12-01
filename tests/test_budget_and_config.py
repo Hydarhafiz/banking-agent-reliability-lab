@@ -346,3 +346,57 @@ def test_committed_m27_h1_medium_config_matches_m26_h1_except_reasoning_effort_a
     assert h1_medium.seed == h1_low.seed
     assert h1_medium.max_turns == h1_low.max_turns
     assert h1_medium.orchestrator_max_steps == h1_low.orchestrator_max_steps
+
+
+def test_committed_m28_oracle_config_and_qwen_embeddings_validation(tmp_path: Path) -> None:
+    h1_low_path = Path("configs/m26_dev_h1_haiku_b5plus.json")
+    oracle_path = Path("configs/m28_dev_h1_oracle_golden.json")
+
+    h1_low_raw = json.loads(h1_low_path.read_text(encoding="utf-8"))
+    oracle_raw = json.loads(oracle_path.read_text(encoding="utf-8"))
+
+    assert oracle_raw["retrieval_config"] == "golden_retrieval"
+    assert oracle_raw["role"] == "diagnostic_oracle"
+    assert oracle_raw["budget"]["max_run_cost_usd"] == "2.00"
+
+    normalized_oracle = copy.deepcopy(oracle_raw)
+    normalized_oracle["retrieval_config"] = h1_low_raw["retrieval_config"]
+    normalized_oracle["role"] = h1_low_raw["role"]
+    normalized_oracle["budget"]["max_run_cost_usd"] = h1_low_raw["budget"]["max_run_cost_usd"]
+    assert normalized_oracle == h1_low_raw
+
+    oracle_cfg = load_run_config(oracle_path)
+    assert oracle_cfg.retrieval_config == "golden_retrieval"
+    assert oracle_cfg.role == "diagnostic_oracle"
+    assert oracle_cfg.budget.max_run_cost_usd == Decimal("2.00")
+
+    bad_oracle_raw = copy.deepcopy(oracle_raw)
+    bad_oracle_raw["role"] = "candidate_eval"
+    bad_oracle_path = tmp_path / "bad_oracle.json"
+    bad_oracle_path.write_text(json.dumps(bad_oracle_raw), encoding="utf-8")
+    with pytest.raises(ValueError, match="diagnostic_oracle"):
+        load_run_config(bad_oracle_path)
+
+    for allowed_retrieval in ("qwen_embeddings", "qwen_embeddings_grep"):
+        cfg_raw = copy.deepcopy(h1_low_raw)
+        cfg_raw["retrieval_config"] = allowed_retrieval
+        cfg_raw["budget"]["max_run_cost_usd"] = "2.00"
+        cfg_path = tmp_path / f"{allowed_retrieval}.json"
+        cfg_path.write_text(json.dumps(cfg_raw), encoding="utf-8")
+        loaded = load_run_config(cfg_path)
+        assert loaded.retrieval_config == allowed_retrieval
+        assert loaded.role == "candidate_eval"
+
+    for disallowed in (
+        "qwen_embeddings_reranker",
+        "qwen_embeddings_reranker_grep",
+        "openai_embeddings",
+        "openai_embeddings_grep",
+        "openai_embeddings_reranker",
+    ):
+        bad_raw = copy.deepcopy(h1_low_raw)
+        bad_raw["retrieval_config"] = disallowed
+        bad_path = tmp_path / f"{disallowed}.json"
+        bad_path.write_text(json.dumps(bad_raw), encoding="utf-8")
+        with pytest.raises(ValueError, match="Unsupported retrieval_config"):
+            load_run_config(bad_path)

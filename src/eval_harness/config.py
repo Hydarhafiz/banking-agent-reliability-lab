@@ -16,7 +16,15 @@ from agent_core.litellm_client import FORBIDDEN_MODEL_SLUGS
 from agent_core.types import AgentFeatureConfig
 from eval_harness.splits import EXECUTABLE_SPLITS, PROTECTED_SPLIT, HeldOutFirewallError
 
-SUPPORTED_RETRIEVAL_CONFIGS = frozenset({"bm25", "bm25_grep", "golden_retrieval"})
+SUPPORTED_RETRIEVAL_CONFIGS = frozenset(
+    {
+        "bm25",
+        "bm25_grep",
+        "golden_retrieval",
+        "qwen_embeddings",
+        "qwen_embeddings_grep",
+    }
+)
 ALLOWED_RUN_ROLES = frozenset({"candidate_eval", "diagnostic_oracle", "calibration"})
 DEFAULT_ORCHESTRATOR_MAX_STEPS = 200
 

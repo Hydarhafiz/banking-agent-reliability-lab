@@ -776,3 +776,206 @@ def test_runner_wires_haiku_nullable_temperature_and_logs_100k_context_warning(
     assert len(manifest.warnings) == 1
     assert "task_034" in manifest.warnings[0]
     assert "100,000" in manifest.warnings[0]
+
+
+def test_diagnostics_extracts_dense_and_grep_doc_recall_and_runner_task_isolation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from eval_harness.config import bootstrap_runtime_env
+    from eval_harness.runner import _build_tau2_task_executor
+
+    tasks_dir = tmp_path / "tasks"
+    tasks_dir.mkdir()
+    (tasks_dir / "task_042.json").write_text(
+        json.dumps({"id": "task_042", "required_documents": ["doc_dense_1", "doc_grep_2"]}),
+        encoding="utf-8",
+    )
+
+    dense_only_trace = _make_trace(
+        "task_042",
+        passed=False,
+        latency_ms=600.0,
+        tool_calls=[
+            {"id": "d1", "name": "KB_search", "arguments": {"query": "overdraft"}, "turn": 1},
+        ],
+        messages=[
+            {
+                "role": "tool",
+                "id": "d1",
+                "content": (
+                    "1. Overdraft Rules\n"
+                    "   ID: doc_dense_1\n"
+                    "   Score: 0.8742\n"
+                    "   Content: Policy details...\n\n"
+                    "[Timing: retrieval=120ms, total=145ms]"
+                ),
+            }
+        ],
+    )
+    assert extract_kb_retrieved_doc_ids(dense_only_trace) == {"doc_dense_1"}
+    dense_diag = analyze_task_trace(
+        dense_only_trace,
+        required_documents=["doc_dense_1", "doc_grep_2"],
+    )
+    assert dense_diag.doc_recall == pytest.approx(0.5)
+    assert dense_diag.missing_required_docs == ("doc_grep_2",)
+
+    dense_grep_trace = _make_trace(
+        "task_042",
+        passed=True,
+        latency_ms=700.0,
+        tool_calls=[
+            {"id": "d1", "name": "KB_search", "arguments": {"query": "overdraft"}, "turn": 1},
+            {"id": "g1", "name": "grep", "arguments": {"pattern": "9K2X"}, "turn": 2},
+        ],
+        messages=[
+            {
+                "role": "tool",
+                "id": "d1",
+                "content": (
+                    "1. Overdraft Rules\n"
+                    "   ID: doc_dense_1\n"
+                    "   Score: 0.8742\n"
+                    "   Content: Policy details...\n\n"
+                    "[Timing: retrieval=120ms, total=145ms]"
+                ),
+            },
+            {
+                "role": "tool",
+                "id": "g1",
+                "content": (
+                    "1. Special Support Codes\n"
+                    "   ID: doc_grep_2\n"
+                    "   Score: 2.0000\n"
+                    "   Content: Bypass code 9K2X..."
+                ),
+            },
+        ],
+    )
+    assert extract_kb_retrieved_doc_ids(dense_grep_trace) == {"doc_dense_1", "doc_grep_2"}
+
+    run_dir = tmp_path / "dense_grep_run"
+    write_task_trace(run_dir, "task_042", dense_grep_trace)
+    write_manifest(
+        run_dir,
+        RunManifest(
+            schema_version="1.0",
+            run_id="dense_grep_run",
+            created_at_utc="2026-12-02T00:00:00Z",
+            git_commit="abc",
+            tau2_version="1.0.1",
+            tau2_commit="def",
+            domain="banking_knowledge",
+            retrieval_config="qwen_embeddings_grep",
+            split="dev",
+            seed=42,
+            num_trials=1,
+            agent_llm="openrouter/anthropic/claude-haiku-5.5",
+            user_llm="openrouter/openai/gpt-4.1-mini",
+            max_turns=40,
+            max_run_cost_usd=2.0,
+            project_cost_ceiling_usd=20.0,
+            task_ids=["task_042"],
+            tasks_completed=1,
+            tasks_passed=1,
+            total_tokens=1580,
+            total_estimated_cost_usd=0.0015,
+            budget_exceeded=False,
+            results=[],
+            role="candidate_eval",
+            tasks_scheduled=1,
+        ),
+    )
+    summary = analyze_run_dir(run_dir, tasks_dir=tasks_dir)
+    assert summary.retrieval_config == "qwen_embeddings_grep"
+    assert summary.mean_doc_recall == pytest.approx(1.0)
+    assert summary.micro_doc_recall == pytest.approx(1.0)
+    assert summary.per_task[0].signals.kb_search_calls == 1
+    assert summary.per_task[0].signals.grep_calls == 1
+
+    bootstrap_runtime_env(Path("."))
+    oracle_cfg = load_run_config(Path("configs/m28_dev_h1_oracle_golden.json"))
+    raw_h2 = json.loads(Path("configs/m28_dev_h1_oracle_golden.json").read_text(encoding="utf-8"))
+    raw_h2["retrieval_config"] = "qwen_embeddings"
+    raw_h2["role"] = "candidate_eval"
+    h2_path = tmp_path / "h2.json"
+    h2_path.write_text(json.dumps(raw_h2), encoding="utf-8")
+    h2_cfg = load_run_config(h2_path)
+
+    env_calls: list[dict[str, Any]] = []
+
+    class _FakeEnv:
+        def get_tools(self) -> list[Any]:
+            return []
+
+        def get_policy(self) -> str:
+            return "Policy"
+
+        def get_user_tools(self, include: Any = None) -> list[Any]:
+            return []
+
+    def _fake_get_environment(**kwargs: Any) -> _FakeEnv:
+        env_calls.append(kwargs)
+        return _FakeEnv()
+
+    class _FakeOrchestrator:
+        def __init__(self, **kwargs: Any) -> None:
+            self.agent_state = None
+
+    def _fake_run_simulation(orchestrator: Any, **kwargs: Any) -> Any:
+        return SimpleNamespace(
+            termination_reason="TerminationReason.USER_STOP",
+            reward_info=SimpleNamespace(
+                reward=1.0,
+                reward_breakdown={"DB": 1.0},
+                model_dump=lambda: {"reward": 1.0, "reward_breakdown": {"DB": 1.0}},
+            ),
+            messages=[],
+        )
+
+    monkeypatch.setattr(
+        "tau2.domains.banking_knowledge.environment.get_environment", _fake_get_environment
+    )
+    monkeypatch.setattr("tau2.orchestrator.orchestrator.Orchestrator", _FakeOrchestrator)
+    monkeypatch.setattr("tau2.runner.simulation.run_simulation", _fake_run_simulation)
+
+    model_infos = {
+        oracle_cfg.agent_llm: ModelInfo(
+            slug=oracle_cfg.agent_llm,
+            openrouter_id="anthropic/claude-haiku-5.5",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.10"),
+            completion_price_per_1m=Decimal("0.50"),
+        ),
+        oracle_cfg.user_llm: ModelInfo(
+            slug=oracle_cfg.user_llm,
+            openrouter_id="openai/gpt-4.1-mini",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.40"),
+            completion_price_per_1m=Decimal("1.60"),
+        ),
+    }
+    guard = BudgetGuard(max_run_cost_usd=Decimal("2.00"), project_cost_ceiling_usd=Decimal("20.00"))
+    _build_tau2_task_executor(
+        run_config=h2_cfg,
+        task_ids=["task_034"],
+        model_infos=model_infos,
+        resolved_user_llm_args={"temperature": 0.0},
+    )("task_034", guard)
+    _build_tau2_task_executor(
+        run_config=oracle_cfg,
+        task_ids=["task_034"],
+        model_infos=model_infos,
+        resolved_user_llm_args={"temperature": 0.0},
+    )("task_034", guard)
+
+    assert len(env_calls) == 2
+    assert env_calls[0]["retrieval_variant"] == "qwen_embeddings"
+    assert env_calls[0]["task"] is None
+    assert env_calls[1]["retrieval_variant"] == "golden_retrieval"
+    assert env_calls[1]["task"] is not None

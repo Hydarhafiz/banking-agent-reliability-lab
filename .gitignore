@@ -17,8 +17,9 @@ __pycache__/
 dist/
 build/
 
-# Cloned benchmark data/source
+# Cloned benchmark data/source and runtime embedding cache
 vendor/
+data/.embeddings_cache/
 
 # Evaluation run outputs (retain only small sanitized samples)
 artifacts/*
