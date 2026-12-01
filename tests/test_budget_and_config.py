@@ -263,7 +263,7 @@ def test_committed_m26_haiku_configs_and_openrouter_long_context_parsing() -> No
         assert cfg.orchestrator_max_steps == 200
         assert cfg.agent_llm == "openrouter/anthropic/claude-haiku-5.5"
         assert cfg.agent_temperature is None
-        assert cfg.agent_llm_args.get("reasoning_effort") in {"low", "medium"}
+        assert cfg.agent_llm_args == {"reasoning_effort": "low"}
         assert cfg.user_llm == "openrouter/openai/gpt-4.1-mini"
         assert cfg.user_llm_args == {"temperature": 0.0}
         assert build_agent_llm_args(cfg, {"top_p": 0.9, "top_k": 50}) == dict(cfg.agent_llm_args)

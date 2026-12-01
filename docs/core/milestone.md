@@ -49,8 +49,9 @@
 
 ### `M2.6-3`: Haiku 5.5 Precheck, `H0` vs. `H1` Dev Runs & Upgrade Report
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Verified `openrouter/anthropic/claude-haiku-5.5` (`--check-models-only`); calibrated `reasoning_effort="low"` + OpenRouter Anthropic `cache_control` on `task_034` & `task_058` (`$0.110189`, `90.88%` cache hit rate); executed `H0` (`3/20` [`15.0%`], `54.99%` macro recall, `0/20` max-turns, `1/1` tool errors, `13.23M` tokens, `90.84%` cache, `$0.565327` billed) and `H1` (`2/20` [`10.0%`], `48.68%` macro recall, `0/20` max-turns, `0/0` tool errors, `22/22` recovered, `0` false blocks, `14.36M` tokens, `92.08%` cache, `$0.521636` billed) on `20` `dev` tasks; published `docs/m26_haiku_upgrade_report.md` recommending `H1` freeze (optionally paired with `H0`) for M3 and saved sanitized sample manifests under `artifacts/samples/`. Total M2.6 actual OpenRouter spend: `$1.812446` USD.
 - **Scope:**
   - Verify `openrouter/anthropic/claude-haiku-5.5` and `openrouter/openai/gpt-4.1-mini` via `--check-models-only`.
   - Run 2-task precheck (`configs/m26_haiku_precheck.json`, `task_034`, `task_058`, `max_run_cost_usd=$1.00`) to confirm zero `400` errors, cache hits, and acceptable cost/latency (switching to `reasoning_effort="low"` on precheck if `medium` exceeds `$0.15/task` or is overly slow).

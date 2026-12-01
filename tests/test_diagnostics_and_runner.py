@@ -772,7 +772,7 @@ def test_runner_wires_haiku_nullable_temperature_and_logs_100k_context_warning(
         task_executor=_exec_long_context,
     )
     assert manifest.agent_temperature is None
-    assert manifest.agent_llm_args == {"reasoning_effort": "medium"}
+    assert manifest.agent_llm_args == {"reasoning_effort": "low"}
     assert len(manifest.warnings) == 1
     assert "task_034" in manifest.warnings[0]
     assert "100,000" in manifest.warnings[0]

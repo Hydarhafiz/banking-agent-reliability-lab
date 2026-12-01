@@ -1,0 +1,332 @@
+{
+  "schema_version": "1.0",
+  "run_id": "m26_haiku_precheck_low",
+  "created_at_utc": "2026-12-01T05:14:29.196605+00:00",
+  "git_commit": "d428b861dc676d6d1581a105c0bea0c0a1aa62e1",
+  "tau2_version": "1.0.1",
+  "tau2_commit": "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+  "domain": "banking_knowledge",
+  "retrieval_config": "bm25",
+  "split": "dev",
+  "seed": 42,
+  "num_trials": 1,
+  "agent_llm": "openrouter/anthropic/claude-haiku-5.5",
+  "user_llm": "openrouter/openai/gpt-4.1-mini",
+  "max_turns": 40,
+  "max_run_cost_usd": 1.0,
+  "project_cost_ceiling_usd": 20.0,
+  "task_ids": [
+    "task_034",
+    "task_058"
+  ],
+  "tasks_completed": 2,
+  "tasks_passed": 1,
+  "total_tokens": 1577372,
+  "total_estimated_cost_usd": 0.110189,
+  "budget_exceeded": false,
+  "results": [
+    {
+      "task_id": "task_034",
+      "passed": true,
+      "reward": 1.0,
+      "reward_breakdown": {
+        "ACTION": 1.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 12,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "toolu_01Cji2b6NkavCXcscZyYzb3D",
+          "name": "KB_search",
+          "arguments": {
+            "query": "direct deposit not received transfer human agent"
+          },
+          "turn": 6
+        },
+        {
+          "id": "toolu_01EKeQPa4s6qcpvvEC3hesHm",
+          "name": "transfer_to_human_agents",
+          "arguments": {
+            "reason": "customer_frustrated_demands_human",
+            "summary": "Customer reports direct deposit (paycheck) not showing in account on Friday; rent due tomorrow. Customer provided user ID 125 and city (Nashville, TN) but has not completed identity verification (needs 2 of DOB, email, phone, address), so no account lookup was performed. Customer has requested a human agent 8 times and is frustrated. Deposit timing guidance was provided (deposits typically post 6-9 AM on pay date; employer may process 1-2 business days early)."
+          },
+          "turn": 11
+        }
+      ],
+      "latency_ms": 60048.96,
+      "agent_prompt_tokens": 119061,
+      "agent_completion_tokens": 4203,
+      "user_prompt_tokens": 40771,
+      "user_completion_tokens": 560,
+      "total_tokens": 164595,
+      "estimated_cost_usd": 0.013298,
+      "error": null,
+      "agent_cached_tokens": 104181,
+      "user_cached_tokens": 29696,
+      "total_cached_tokens": 133877,
+      "cache_hit_rate_pct": 83.76,
+      "actual_billed_cost_usd": 0.013298,
+      "uncached_estimated_cost_usd": 0.031212,
+      "guard_triggers": [],
+      "max_turn_prompt_tokens": 14838,
+      "long_context_turns_over_100k": 0
+    },
+    {
+      "task_id": "task_058",
+      "passed": false,
+      "reward": 0.0,
+      "reward_breakdown": {
+        "DB": 0.0
+      },
+      "termination_reason": "TerminationReason.USER_STOP",
+      "agent_turns": 17,
+      "stopped_reason": null,
+      "tool_calls": [
+        {
+          "id": "toolu_01Ajqen4qN7KfzjHBdcGXUdB",
+          "name": "KB_search",
+          "arguments": {
+            "query": "savings account interest rates"
+          },
+          "turn": 1
+        },
+        {
+          "id": "toolu_01Q8x3bNtsXzNb2NKskDmeRJ",
+          "name": "KB_search",
+          "arguments": {
+            "query": "credit card annual fee rewards"
+          },
+          "turn": 1
+        },
+        {
+          "id": "toolu_01T47EwU2JUtb22rn199k8VR",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Light Blue checking account"
+          },
+          "turn": 1
+        },
+        {
+          "id": "toolu_01NbvsGdN7tHHjuEdNoW4vAC",
+          "name": "KB_search",
+          "arguments": {
+            "query": "savings account APY tier minimum balance monthly fee"
+          },
+          "turn": 2
+        },
+        {
+          "id": "toolu_011RBWoCP6PuzhUMm1ojgcbY",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Rho-Bank credit card annual fee list no annual fee"
+          },
+          "turn": 2
+        },
+        {
+          "id": "toolu_01N8iy5aR3exeuzPba9baU3q",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Light Blue Account interest APY fees"
+          },
+          "turn": 2
+        },
+        {
+          "id": "toolu_01NyMmFHn9b4yAfb3zANTJdH",
+          "name": "KB_search",
+          "arguments": {
+            "query": "EcoCard annual fee"
+          },
+          "turn": 3
+        },
+        {
+          "id": "toolu_01YT3PUB3GSFpQxJ6HLHnWvw",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Account savings APY base rate minimum balance"
+          },
+          "turn": 3
+        },
+        {
+          "id": "toolu_01KVzKZMfttxZsEoe5r1EXNc",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Gold Rewards Card annual fee"
+          },
+          "turn": 3
+        },
+        {
+          "id": "toolu_01S98a1aXnVfcNwzcRp4ANxu",
+          "name": "KB_search",
+          "arguments": {
+            "query": "EcoCard fees APR minimum credit score"
+          },
+          "turn": 4
+        },
+        {
+          "id": "toolu_01JqWBVcK6VkQ1YMGELwWPqN",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee"
+          },
+          "turn": 4
+        },
+        {
+          "id": "toolu_01Bpv4fcqfMD8n74Eo53Dstd",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card fees and terms"
+          },
+          "turn": 6
+        },
+        {
+          "id": "toolu_01GrQqjwYT9p5SwegEJYYuvX",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Rho-Bank+ premium subscription cost"
+          },
+          "turn": 6
+        },
+        {
+          "id": "toolu_016RtEZWnbQXJtRg3mfPoS36",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Platinum Savings Account APY base rate"
+          },
+          "turn": 7
+        },
+        {
+          "id": "toolu_01Lz1chc1DDrTBBj3U9GpZHu",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Savings Account APY"
+          },
+          "turn": 7
+        },
+        {
+          "id": "toolu_01988H1qDmf3gWFDiJvgeSym",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Green Rewards Card annual fee cash back APR"
+          },
+          "turn": 8
+        },
+        {
+          "id": "toolu_01XRj5CGPLQHyXYCfeoEfKng",
+          "name": "KB_search",
+          "arguments": {
+            "query": "Diamond Elite Account savings base APY minimum balance"
+          },
+          "turn": 8
+        },
+        {
+          "id": "toolu_01PtYG7eHKtwLLq5nqMN9ncB",
+          "name": "get_user_information_by_email",
+          "arguments": {
+            "email": "taylor.brooks@gmail.com"
+          },
+          "turn": 10
+        },
+        {
+          "id": "toolu_01KxcGFe9PiSyAL1U4qAogzo",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Taylor Brooks",
+            "user_id": "tb58a3c9d2",
+            "address": "2156 Hawthorne Boulevard, Portland, OR 97214",
+            "email": "taylor.brooks@gmail.com",
+            "phone_number": "503-555-0847",
+            "date_of_birth": "09/12/1993",
+            "time_verified": "Current time not retrieved"
+          },
+          "turn": 11
+        },
+        {
+          "id": "toolu_01Sb7jrq3drpiSpTvXc3mASo",
+          "name": "get_current_time",
+          "arguments": {},
+          "turn": 12
+        },
+        {
+          "id": "toolu_01W6NK9t9PL4YVbd87iieQAq",
+          "name": "log_verification",
+          "arguments": {
+            "name": "Taylor Brooks",
+            "user_id": "tb58a3c9d2",
+            "address": "2156 Hawthorne Boulevard, Portland, OR 97214",
+            "email": "taylor.brooks@gmail.com",
+            "phone_number": "503-555-0847",
+            "date_of_birth": "09/12/1993",
+            "time_verified": "2025-11-14 03:40:00 EST"
+          },
+          "turn": 13
+        },
+        {
+          "id": "toolu_01DCtFZPBxnoYvjCmG8DBd5B",
+          "name": "KB_search",
+          "arguments": {
+            "query": "how to open a Gold Savings Account"
+          },
+          "turn": 16
+        }
+      ],
+      "latency_ms": 99235.31,
+      "agent_prompt_tokens": 1376861,
+      "agent_completion_tokens": 14590,
+      "user_prompt_tokens": 20861,
+      "user_completion_tokens": 465,
+      "total_tokens": 1412777,
+      "estimated_cost_usd": 0.096891,
+      "error": null,
+      "agent_cached_tokens": 1264878,
+      "user_cached_tokens": 16768,
+      "total_cached_tokens": 1281646,
+      "cache_hit_rate_pct": 91.7,
+      "actual_billed_cost_usd": 0.096891,
+      "uncached_estimated_cost_usd": 0.15407,
+      "guard_triggers": [],
+      "max_turn_prompt_tokens": 111941,
+      "long_context_turns_over_100k": 9
+    }
+  ],
+  "role": "calibration",
+  "agent_temperature": null,
+  "agent_llm_args": {
+    "reasoning_effort": "low"
+  },
+  "user_llm_args": {
+    "temperature": 0.0
+  },
+  "tasks_scheduled": 2,
+  "agent_features": {
+    "tool_protocol_grounding": false,
+    "unknown_tool_recovery": true,
+    "un_unlocked_tool_guard": true,
+    "duplicate_mutating_guard": true,
+    "duplicate_search_blocker": true,
+    "consecutive_search_cap": 4,
+    "search_cap_backoff_blocks": 2,
+    "ungrounded_timestamp_guard": true,
+    "unlock_tool_name": "unlock_discoverable_agent_tool",
+    "call_tool_name": "call_discoverable_agent_tool",
+    "discoverable_tool_arg": "agent_tool_name",
+    "search_tool_names": [
+      "KB_search",
+      "grep",
+      "KB_search_bm25",
+      "KB_search_dense"
+    ]
+  },
+  "total_prompt_tokens": 1557554,
+  "total_cached_tokens": 1415523,
+  "cache_hit_rate_pct": 90.88,
+  "total_actual_billed_cost_usd": 0.110189,
+  "total_uncached_estimated_cost_usd": 0.185282,
+  "guard_triggers_total": 0,
+  "guard_triggers_recovered": 0,
+  "guard_triggers_by_type": {},
+  "orchestrator_max_steps": 200,
+  "warnings": [
+    "Long-context pricing tier warning: task_058 reached max_turn_prompt_tokens=111941 (>= 100,000) across 9 turn(s)."
+  ]
+}
