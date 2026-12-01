@@ -1,57 +1,67 @@
-# Active Milestone — `milestone-2.5`
+# Active Milestone — `milestone-2.6`
 
-**Title:** Turn-Budget Calibration & Candidate B5 Refinement (`dev` Split)  
-**Status:** `done`  
+**Title:** Model Upgrade (`Claude Haiku 5.5`) + Ungrounded-Timestamp Guard (`dev` Split)  
+**Status:** `in_progress`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
 - `uv run pytest -v`
 
-## Strict M2.5 Rules & Control Variables
-- **Zero Overfitting / Zero Hardcoded Banking Rules:** Never mention banking document IDs, banking policy text, or banking-specific Python preconditions anywhere. All guardrails in `src/agent_core/` must remain 100% domain-agnostic.
-- **Fixed Control Variables:** Keep `agent_llm="openrouter/qwen/qwen3.7-flash"`, `user_llm="openrouter/openai/gpt-4.1-mini"` (`temperature=0.0`), `validate_communication=False`, `retrieval_config="bm25"`, `split="dev"` (`20` tasks), `num_trials=1`, `seed=42`, `max_turns=40`, and `orchestrator_max_steps=200` fixed across `B0_40` and `B5`. Each config uses `budget.max_run_cost_usd="2.00"`.
-- **Strict `held_out` Firewall:** Run ONLY on the `20` `dev` tasks. Never touch, run, or inspect any of the `30` `held_out` tasks.
+## Strict M2.6 Rules & Control Variables
+- **Zero Overfitting / Zero Hardcoded Banking Rules:** Never mention banking document IDs, banking policy text, or hardcoded banking tool names (`log_verification`, `get_current_time`, etc.) anywhere in `src/agent_core/`. All guardrails must remain 100% domain-agnostic.
+- **Fixed Control Variables:** Keep `agent_llm="openrouter/anthropic/claude-haiku-5.5"` (with `agent_temperature=None` and identical calibrated `agent_llm_args` across `H0` and `H1`), `user_llm="openrouter/openai/gpt-4.1-mini"` (`temperature=0.0`, `validate_communication=False`), `retrieval_config="bm25"`, `split="dev"` (`20` tasks), `num_trials=1`, `seed=42`, `max_turns=40`, and `orchestrator_max_steps=200`. Precheck uses `max_run_cost_usd="1.00"` (`task_034`, `task_058`); `H0` and `H1` each use `max_run_cost_usd="3.00"`.
+- **Strict `held_out` Firewall:** Run ONLY on the 2-task precheck (`task_034`, `task_058`) and the `20` `dev` tasks. Never touch, run, or inspect any of the `30` `held_out` tasks.
 - **Architecture Boundary:** Keep `src/agent_core/` free of any `tau2` or `eval_harness` imports (`tests/test_architecture_boundary.py` must stay green).
 
 ---
 
 ## Feature Contracts
 
-### `M2.5-1`: Canonical M2.5 Specs & Architecture Update
+### `M2.6-1`: Canonical M2.6 Specs & Architecture Update
 - **Type:** `planning`
 - **Status:** `done`
 - **Route:** `["architect-planner"]`
-- **Scope:** Replace completed `milestone-2` spec in `docs/core/milestone.md` with `milestone-2.5` feature contracts (`M2.5-1` through `M2.5-4`), add `M2.5` (`in_progress`) to `docs/core/roadmap.md`, and update `docs/core/architecture.md` with independent `orchestrator_max_steps` (`200`) and refined search-cap recovery/backoff semantics.
-- **Acceptance Criteria:** `M2.5-1-01` (feature contracts and strict M2.5 rules defined), `M2.5-1-02` (`architecture.md` and `roadmap.md` aligned with M2.5 plan).
-- **Durable Evidence:** `docs/core/{milestone,roadmap,architecture}.md`.
+- **Scope:** Replace completed `milestone-2.5` spec in `docs/core/milestone.md` with `milestone-2.6` feature contracts (`M2.6-1` through `M2.6-4`), add `M2.6` (`in_progress`) to `docs/core/roadmap.md`, record `anthropic/claude-haiku-5.5` in `docs/core/planning-sources.md`, and update `docs/core/architecture.md` with `agent_temperature: float | None`, `agent_llm_args`, thinking-block/prefill-safe `LiteLLMClient`, 100k context pricing warning, and `ungrounded_timestamp_guard`.
+- **Acceptance Criteria:** `M2.6-1-01` (feature contracts and strict M2.6 rules defined), `M2.6-1-02` (`architecture.md`, `roadmap.md`, and `planning-sources.md` aligned with M2.6 plan).
+- **Durable Evidence:** `docs/core/{milestone,roadmap,architecture,planning-sources}.md`.
 
-### `M2.5-2`: Independent `orchestrator_max_steps`, Search-Cap Backoff & `B0_40` / `B5` Configs
+### `M2.6-2`: `Claude Haiku 5.5` Support, Long-Context Warning & Ungrounded-Timestamp Guard
 - **Type:** `build`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Wired `orchestrator_max_steps` (`200` default, `--orchestrator-max-steps` CLI override) independently from `max_turns` across `config.py`, `manifest.py`, and `runner.py`; refined `consecutive_search_cap` with active-schema non-search tool hints and `search_cap_backoff_blocks=2` soft backoff while keeping `duplicate_search_blocker` unconditional and `B1` Python-only guards independent from `tool_protocol_grounding`; added `configs/m25_dev_b0_40turns.json` and `configs/m25_dev_b5_refined.json`; `ruff format/check` and `29/29` offline `pytest` pass.
 - **Scope:**
-  1. **Separate `max_turns` vs. `tau2` Orchestrator `max_steps`:** Expose and wire `orchestrator_max_steps` (default `200`, matching upstream `tau2-bench v1.0.1` `DEFAULT_MAX_STEPS`) across `eval_harness/config.py`, `eval_harness/manifest.py`, and `eval_harness/runner.py` independently from `agent_core`'s `max_turns` (`40`).
-  2. **Refine Search-Loop Breaker (Domain-Agnostic):** Keep `duplicate_search_blocker` unconditional; update `consecutive_search_cap` in `src/agent_core/` to list currently available non-search tools from active `ToolSpec` schema and apply a configurable soft backoff (`search_cap_backoff_blocks`, default `2`) allowing `1` fresh non-duplicate search after consecutive cap blocks before re-arming the cap; keep `B1` Python-only tool guards (`unknown_tool_recovery`, `un_unlocked_tool_guard`, `duplicate_mutating_guard`) cleanly toggleable independently from `tool_protocol_grounding`.
-  3. **M2.5 Configs & Offline Tests:** Add `configs/m25_dev_b0_40turns.json` (`B0_40`) and `configs/m25_dev_b5_refined.json` (`B5`), and update offline `pytest` coverage for independent `orchestrator_max_steps` wiring, refined `consecutive_search_cap` backoff + tool hint + unconditional duplicate blocking, and `B0_40`/`B5` config validation.
-- **Acceptance Criteria:** `M2.5-2-01` (independent `orchestrator_max_steps=200` vs. `max_turns` verified), `M2.5-2-02` (search-cap backoff, fresh-query allowance, duplicate unconditional block, and dynamic non-search tool hint verified), `M2.5-2-03` (`B0_40` and `B5` configs validated and `ruff`/`pytest` green).
-- **Durable Evidence:** `src/agent_core/*`, `src/eval_harness/*`, `configs/m25_dev_*.json`, `tests/test_*.py`.
+  1. **`Claude Haiku 5.5` Client & Config Support (`litellm_client.py`, `config.py`, `openrouter.py`, `manifest.py`, `runner.py`):**
+     - Support `agent_temperature: float | None` in `RunConfig` and `LiteLLMClient` so `agent_temperature=None` omits `temperature`, `top_p`, and `top_k` completely from the LiteLLM payload (while preserving `temperature=0.0` default when omitted in legacy configs).
+     - Support optional `agent_llm_args` (e.g., `{"reasoning_effort": "medium"}`) and preserve reasoning parameters past LiteLLM's `drop_params=True` when OpenRouter supports them.
+     - Extract text/tool calls safely from responses containing thinking/reasoning content blocks without crashing or misclassifying empty text alongside tool calls; never send a trailing assistant prefill message.
+     - Log a warning in manifests (and stdout) if any single turn's prompt tokens reach `100,000` (Haiku 5.5's long-context pricing tier), and capture `agent_temperature` / `agent_llm_args` in `RunManifest`.
+  2. **Domain-Agnostic Ungrounded-Timestamp Guard (`src/agent_core/guardrails.py`, `types.py`, `baseline_agent.py`):**
+     - Add toggleable `ungrounded_timestamp_guard: bool = False` to `AgentFeatureConfig`.
+     - Dynamically inspect active `ToolSpec`s for a read-only tool with no required parameters whose name or description indicates fetching the current time/clock; remain inactive if none exists.
+     - Track whether that clock tool has succeeded in the session plus timestamp-like strings observed in user messages and prior non-error tool outputs.
+     - Block any state-changing (`mutates_state=True`) tool call containing an ungrounded timestamp argument when the clock tool has not been called and the timestamp did not appear in prior user messages or tool outputs, returning the exact recovery guidance and logging under `guard_type="ungrounded_timestamp"`.
+  3. **M2.6 Configs & Offline Tests:**
+     - Add `configs/m26_haiku_precheck.json`, `configs/m26_dev_h0_haiku_baseline.json`, and `configs/m26_dev_h1_haiku_b5plus.json`.
+     - Add offline `pytest` unit tests for `agent_temperature=None` param omission, thinking-block response parsing, trailing assistant prefill prevention, 100k context warning, `ungrounded_timestamp_guard` (blocking, clock-tool unlock, user/tool-output grounding, inactive without clock tool), config validation, and `test_architecture_boundary.py`.
+- **Acceptance Criteria:** `M2.6-2-01` (Haiku 5.5 params/thinking/prefill/warning verified offline), `M2.6-2-02` (`ungrounded_timestamp_guard` domain-agnostic detection, tracking, and blocking verified offline), `M2.6-2-03` (M2.6 configs validated and `ruff format --check`, `ruff check`, `pytest` green).
+- **Durable Evidence:** `src/agent_core/*`, `src/eval_harness/*`, `configs/m26_*.json`, `tests/test_*.py`.
 
-### `M2.5-3`: `B0_40` & `B5` Dev Runs, Diagnostics & Refinement Report
+### `M2.6-3`: Haiku 5.5 Precheck, `H0` vs. `H1` Dev Runs & Upgrade Report
 - **Type:** `verification-only`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["tdd-loop"]`
-- **Outcome:** Executed `B0_40` (`1/20` [`5.0%`], `39.33%` macro recall, `1/20` max-turns, `4/2` direct/un-unlocked tool errors, `15,043,349` tokens, `$0.520926` billed) and `B5` (`1/20` [`5.0%`], `40.95%` macro recall, `1/20` max-turns, `0/0` tool errors, `36` triggers / `32` recovered / `0` false blocks, `13,252,768` tokens, `$0.431932` billed) on `20` `dev` tasks (`max_turns=40`, `orchestrator_max_steps=200`, `seed=42`, `num_trials=1`); verified `task_034` stayed Passing and `task_073` avoided cap-retry burn (`3` triggers vs. `10` in `B4`); published `docs/m25_refinement_report.md` recommending `B5` freeze over `B0_40` for M3 and saved sanitized sample manifests under `artifacts/samples/`. Total M2.5 OpenRouter spend: `$0.952858` USD (`$1.315103` uncached estimate).
 - **Scope:**
-  - Verify OpenRouter models (`--check-models-only`), then execute `B0_40` (`configs/m25_dev_b0_40turns.json`) and `B5` (`configs/m25_dev_b5_refined.json`) on all `20` `dev` tasks (`bm25`, `max_turns=40`, `orchestrator_max_steps=200`, `num_trials=1`, `seed=42`, `max_run_cost_usd=$2.00`).
-  - Run offline diagnostics (`eval_harness.diagnostics`) on both runs.
-  - Publish `docs/m25_refinement_report.md` comparing `B0 (20t)` vs. `B0_40 (40t)` vs. `B5 (40t)` across `pass^1`, doc recall, `max_turns` hits, direct/un-unlocked tool errors, guard triggers/recoveries/false blocks, p50/p95 latency, total tokens, cache hit rate %, actual OpenRouter billed USD cost, per-task flip table (including `task_034` and `task_073`), and M3 freeze recommendation (`B0_40` vs. `B5` on `held_out` × 4 trials); save sanitized sample manifests under `artifacts/samples/`.
-- **Acceptance Criteria:** `M2.5-3-01` (`B0_40` and `B5` completed on `20` `dev` tasks within budget), `M2.5-3-02` (`docs/m25_refinement_report.md` and sanitized sample manifests committed).
-- **Durable Evidence:** `docs/m25_refinement_report.md`, `artifacts/samples/m25_dev_*.sample.json`.
+  - Verify `openrouter/anthropic/claude-haiku-5.5` and `openrouter/openai/gpt-4.1-mini` via `--check-models-only`.
+  - Run 2-task precheck (`configs/m26_haiku_precheck.json`, `task_034`, `task_058`, `max_run_cost_usd=$1.00`) to confirm zero `400` errors, cache hits, and acceptable cost/latency (switching to `reasoning_effort="low"` on precheck if `medium` exceeds `$0.15/task` or is overly slow).
+  - Run `H0` (`configs/m26_dev_h0_haiku_baseline.json`, all guardrails/prompt additions OFF) and `H1` (`configs/m26_dev_h1_haiku_b5plus.json`, `B1` Python-only guards + refined `B2` search-loop breaker + `ungrounded_timestamp_guard` ON, `tool_protocol_grounding` OFF) on all `20` `dev` tasks (`max_run_cost_usd=$3.00` each).
+  - Run `eval_harness.diagnostics` on both runs, publish `docs/m26_haiku_upgrade_report.md` (with `B0_40 (Qwen)` vs. `B5 (Qwen)` vs. `H0 (Haiku Baseline)` vs. `H1 (Haiku B5+)` comparison table, `H0` vs. `H1` per-task flip table, failure summary, and M3 freeze recommendation + projected M3 cost), and save sanitized sample manifests under `artifacts/samples/`.
+- **Acceptance Criteria:** `M2.6-3-01` (model check, precheck, `H0`, and `H1` completed within budget on `dev` split), `M2.6-3-02` (`docs/m26_haiku_upgrade_report.md` and sanitized sample manifests committed).
+- **Durable Evidence:** `docs/m26_haiku_upgrade_report.md`, `artifacts/samples/m26_*.sample.json`.
 
-### `M2.5-4`: Milestone 2.5 Closure & Canonical Reconciliation
+### `M2.6-4`: Milestone 2.6 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconciled `docs/core/{milestone,roadmap}.md` and `README.md` with verified M2.5 implementation and dev-split calibration/refinement metrics (`B0_40` vs. `B5`), purged `.sdd/active/milestone-2.5/` state, and confirmed `ruff format/check` and `29/29` offline `pytest` pass.
+- **Scope:** Reconcile `docs/core/{milestone,roadmap}.md` and `README.md` with verified M2.6 code, tests, and dev-split results; purge `.sdd/active/milestone-2.6/`; confirm `ruff format --check`, `ruff check`, and `pytest` pass.
+- **Acceptance Criteria:** `M2.6-4-01` (canonical docs reconciled, ephemeral state purged, quality gates green).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap}.md`, `README.md`.
