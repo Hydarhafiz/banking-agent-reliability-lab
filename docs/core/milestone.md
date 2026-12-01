@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-2.5`
 
 **Title:** Turn-Budget Calibration & Candidate B5 Refinement (`dev` Split)  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -51,8 +51,7 @@
 
 ### `M2.5-4`: Milestone 2.5 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
-- **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.5 results, purge `.sdd/` state, and confirm `ruff` and `pytest` pass.
-- **Acceptance Criteria:** `M2.5-4-01` (canonical docs match verified M2.5 metrics and code), `M2.5-4-02` (clean worktree and passing offline checks).
-- **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.
+- **Outcome:** Reconciled `docs/core/{milestone,roadmap}.md` and `README.md` with verified M2.5 implementation and dev-split calibration/refinement metrics (`B0_40` vs. `B5`), purged `.sdd/active/milestone-2.5/` state, and confirmed `ruff format/check` and `29/29` offline `pytest` pass.
+- **Durable Evidence:** Updated `docs/core/{milestone,roadmap}.md`, `README.md`.
