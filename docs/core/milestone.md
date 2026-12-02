@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-3`
 
 **Title:** Frozen Held-Out Evaluation (`H0` vs. `H2`, 30 Tasks × 4 Trials) & Portfolio Case Study  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -52,8 +52,9 @@
 
 ### `M3-3`: Milestone 3 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
+- **Outcome:** Reconciled `README.md` (verified M3 headline table and full `M0 → M3` progression table) and `docs/core/{milestone,roadmap,architecture}.md`; purged `.sdd/active/milestone-3/`; verified `src/agent_core/` remained 100% untouched since M2.6 (`d5a87ac4123ca7dabf73c2069d636ea63145ff92`), and confirmed `ruff format --check src tests`, `ruff check src tests`, and `42/42` `pytest -v` pass.
 - **Scope:** Reconcile `README.md` (verified M3 numbers and full `M0 → M1 → M2 → M2.5 → M2.6 → M2.7 → M2.8 → M3` progression table), `docs/core/{milestone,roadmap,architecture}.md`; purge `.sdd/active/milestone-3/`; verify zero changes to `src/agent_core/` and all quality gates green.
 - **Acceptance Criteria:** `M3-3-01` (canonical docs reconciled, ephemeral state purged, `ruff` and `pytest -v` green).
 - **Durable Evidence:** `README.md`, `docs/core/{milestone,roadmap,architecture}.md`.
