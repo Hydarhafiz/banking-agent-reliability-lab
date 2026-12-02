@@ -16,7 +16,7 @@
 3. **Trial-Level Resumability & Budget Safety:**
    - Multi-trial runs (`num_trials=4`) use deterministic per-trial seeds (`seed + trial_idx`: `42, 43, 44, 45`), persist per-trial traces (`traces/{task_id}__trial_{trial_idx}.json`), and resume cleanly at `(task_id, trial_idx)` granularity via `--resume-dir`.
    - Verify `ensure_qwen_embeddings_cache` hits `data/.embeddings_cache/` with zero unnecessary re-indexing before launching `H2`.
-   - Enforce `max_run_cost_usd = "5.00"` per arm (`$10.00` combined cap across `H0` and `H2`, within `$20.00` project ceiling with `$12.877147` remaining).
+   - Enforce `max_run_cost_usd = "5.00"` initially per arm (updated for `H0` to `"6.00"` after `H0` reached `$5.006057` at `110/120` due to `21` `>=100k` long-context runs, with user approval; `H2` remains `"5.00"`).
    - Keep `tests/test_architecture_boundary.py` passing.
 
 ---
@@ -39,8 +39,9 @@
 
 ### `M3-2`: Frozen Held-Out Execution (`H0` vs. `H2`, 30 Tasks × 4 Trials) & Portfolio Case Study
 - **Type:** `verification-only`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["tdd-loop"]`
+- **Outcome:** Verified `ensure_qwen_embeddings_cache` disk hit (`698` docs, `$0`) and `--check-models-only`; executed frozen `H0` (`120/120` clean after raising cap to `$6.00` with user approval and `--resume-dir`, `15/120` [`12.50%`] `pass^1`, `1/30` [`3.33%`] `pass^4`, `$5.274780` manifest / `$5.473458` incl. retries, `$0.351652` per success) and frozen `H2` (`120/120` in one pass with `0` errors, `21/120` [`17.50%`] `pass^1`, `2/30` [`6.67%`] `pass^4`, `10/30` [`33.33%`] `>=1/4`, `126/126` [`100.0%`] guard recoveries with `0` false blocks, `0/0` leaked direct/un-unlocked errors, `$3.829694` billed, `$0.182366` per success [`-48.1%`]); published [`docs/m3_held_out_evaluation.md`](../m3_held_out_evaluation.md) and sanitized sample manifests under `artifacts/samples/`.
 - **Scope:**
   - Verify `ensure_qwen_embeddings_cache` cache hit (`cache_hit=True`) and `--check-models-only` without spending tokens.
   - Execute `configs/m3_held_out_h0_baseline.json` (`120` simulations) and then `configs/m3_held_out_h2_dense_guarded.json` (`120` simulations) in order, using `--confirm-frozen-held-out-eval` and `--resume-dir` on any transient HTTP/429 errors until all `120` simulations per arm are accounted for.

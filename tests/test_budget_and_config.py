@@ -465,17 +465,17 @@ def test_committed_m3_held_out_configs_require_explicit_unlock_and_preserve_pari
         load_run_config(bad_dev_path, confirm_frozen_held_out_eval=True)
 
     pairs = [
-        (h0_dev_path, h0_m3_path, "bm25"),
-        (h2_dev_path, h2_m3_path, "qwen_embeddings"),
+        (h0_dev_path, h0_m3_path, "bm25", "6.00"),
+        (h2_dev_path, h2_m3_path, "qwen_embeddings", "5.00"),
     ]
-    for dev_path, m3_path, expected_retrieval in pairs:
+    for dev_path, m3_path, expected_retrieval, expected_cap in pairs:
         dev_raw = json.loads(dev_path.read_text(encoding="utf-8"))
         m3_raw = json.loads(m3_path.read_text(encoding="utf-8"))
         assert m3_raw["split"] == "held_out"
         assert m3_raw["allow_held_out_eval"] is True
         assert m3_raw["num_trials"] == 4
         assert m3_raw["seed"] == 42
-        assert m3_raw["budget"]["max_run_cost_usd"] == "5.00"
+        assert m3_raw["budget"]["max_run_cost_usd"] == expected_cap
         assert m3_raw["budget"]["project_cost_ceiling_usd"] == "20.00"
 
         normalized = copy.deepcopy(m3_raw)
@@ -492,7 +492,7 @@ def test_committed_m3_held_out_configs_require_explicit_unlock_and_preserve_pari
         assert m3_cfg.retrieval_config == expected_retrieval
         assert m3_cfg.num_trials == 4
         assert m3_cfg.seed == 42
-        assert m3_cfg.budget.max_run_cost_usd == Decimal("5.00")
+        assert m3_cfg.budget.max_run_cost_usd == Decimal(expected_cap)
         assert m3_cfg.agent_llm == dev_cfg.agent_llm
         assert m3_cfg.agent_temperature is None
         assert m3_cfg.agent_llm_args == dev_cfg.agent_llm_args
