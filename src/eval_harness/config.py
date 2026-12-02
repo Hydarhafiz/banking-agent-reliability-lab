@@ -68,6 +68,7 @@ class RunConfig:
     user_llm_args: dict[str, Any] = field(default_factory=dict)
     agent_features: AgentFeatureConfig = field(default_factory=AgentFeatureConfig)
     orchestrator_max_steps: int = DEFAULT_ORCHESTRATOR_MAX_STEPS
+    allow_held_out_eval: bool = False
 
 
 def _validate_model_slug(slug: str, role: str) -> str:
@@ -139,7 +140,11 @@ def build_user_llm_args(
     return merged
 
 
-def load_run_config(path: Path) -> RunConfig:
+def load_run_config(
+    path: Path,
+    *,
+    confirm_frozen_held_out_eval: bool = False,
+) -> RunConfig:
     """Load and validate a JSON evaluation run configuration."""
     raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
 
@@ -162,13 +167,27 @@ def load_run_config(path: Path) -> RunConfig:
             "Runs with retrieval_config='golden_retrieval' must set role='diagnostic_oracle'."
         )
 
+    raw_allow_held_out = raw.get("allow_held_out_eval", False)
+    if not isinstance(raw_allow_held_out, bool):
+        raise ValueError("allow_held_out_eval must be a JSON boolean when provided.")
+
     split = str(raw["split"])
     if split == PROTECTED_SPLIT:
-        raise HeldOutFirewallError(
-            "Run config targets 'held_out', which is blocked by the Dev/Held-Out firewall."
-        )
-    if split not in EXECUTABLE_SPLITS:
-        raise ValueError(f"Unsupported split {split!r}; allowed: {sorted(EXECUTABLE_SPLITS)}")
+        if not raw_allow_held_out:
+            raise HeldOutFirewallError(
+                "Run config targets 'held_out' without 'allow_held_out_eval': true, "
+                "which is blocked by the Dev/Held-Out firewall."
+            )
+        if not confirm_frozen_held_out_eval:
+            raise HeldOutFirewallError(
+                "Run config targets 'held_out'; pass --confirm-frozen-held-out-eval "
+                "(confirm_frozen_held_out_eval=True) to unlock frozen held-out evaluation."
+            )
+    else:
+        if raw_allow_held_out:
+            raise ValueError("allow_held_out_eval=true is only permitted when split='held_out'.")
+        if split not in EXECUTABLE_SPLITS:
+            raise ValueError(f"Unsupported split {split!r}; allowed: {sorted(EXECUTABLE_SPLITS)}")
 
     agent_llm = _validate_model_slug(str(raw["agent_llm"]), "agent_llm")
     user_llm = _validate_model_slug(str(raw["user_llm"]), "user_llm")
@@ -265,6 +284,7 @@ def load_run_config(path: Path) -> RunConfig:
         user_llm_args=user_llm_args,
         agent_features=agent_features,
         orchestrator_max_steps=orchestrator_max_steps,
+        allow_held_out_eval=raw_allow_held_out,
     )
 
 

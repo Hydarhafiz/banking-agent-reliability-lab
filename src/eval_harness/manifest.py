@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
@@ -83,6 +84,8 @@ class TaskTraceRecord:
     guard_triggers: list[GuardTriggerRecord] = field(default_factory=list)
     max_turn_prompt_tokens: int = 0
     long_context_turns_over_100k: int = 0
+    trial_idx: int = 0
+    trial_seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,11 @@ class RunManifest:
     guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
     orchestrator_max_steps: int = 200
     warnings: list[str] = field(default_factory=list)
+    agent_core_git_sha: str = ""
+    agent_core_last_commit: str = ""
+
+
+_TRIAL_TRACE_STEM_RE = re.compile(r"^(.+)__trial_(\d+)$")
 
 
 def build_decimal_cost_float(amount: Decimal) -> float:
@@ -139,9 +147,12 @@ def write_task_trace(
     run_dir: Path,
     task_id: str,
     trace_payload: Mapping[str, Any],
+    *,
+    trial_idx: int | None = None,
 ) -> Path:
-    """Atomically write a single task trace JSON under run_dir/traces/<task_id>.json."""
-    trace_path = run_dir / "traces" / f"{task_id}.json"
+    """Atomically write a task trace JSON under run_dir/traces/."""
+    filename = f"{task_id}.json" if trial_idx is None else f"{task_id}__trial_{trial_idx}.json"
+    trace_path = run_dir / "traces" / filename
     return _atomic_write_json(trace_path, dict(trace_payload))
 
 
@@ -249,16 +260,32 @@ def trace_payload_to_record(trace_payload: Mapping[str, Any]) -> TaskTraceRecord
         guard_triggers=guard_triggers,
         max_turn_prompt_tokens=int(trace_payload.get("max_turn_prompt_tokens", 0) or 0),
         long_context_turns_over_100k=int(trace_payload.get("long_context_turns_over_100k", 0) or 0),
+        trial_idx=int(trace_payload.get("trial_idx", 0) or 0),
+        trial_seed=(
+            int(trace_payload["trial_seed"])
+            if trace_payload.get("trial_seed") is not None
+            else None
+        ),
     )
 
 
-def load_completed_task_traces(
+def _resolve_trace_trial_idx(trace_file: Path, payload: Mapping[str, Any]) -> int:
+    raw_trial_idx = payload.get("trial_idx")
+    if raw_trial_idx is not None:
+        return int(raw_trial_idx)
+    match = _TRIAL_TRACE_STEM_RE.match(trace_file.stem)
+    if match is not None:
+        return int(match.group(2))
+    return 0
+
+
+def load_completed_trial_traces(
     run_dir: Path,
-) -> tuple[dict[str, TaskTraceRecord], dict[str, dict[str, Any]]]:
-    """Load error-free completed task records and trace payloads from an existing run directory."""
+) -> tuple[dict[tuple[str, int], TaskTraceRecord], dict[tuple[str, int], dict[str, Any]]]:
+    """Load error-free completed (task_id, trial_idx) records and traces from a run directory."""
     traces_dir = run_dir / "traces"
-    records: dict[str, TaskTraceRecord] = {}
-    traces: dict[str, dict[str, Any]] = {}
+    records: dict[tuple[str, int], TaskTraceRecord] = {}
+    traces: dict[tuple[str, int], dict[str, Any]] = {}
     if not traces_dir.is_dir():
         return records, traces
 
@@ -269,13 +296,31 @@ def load_completed_task_traces(
             continue
         if not isinstance(payload, dict) or "task_id" not in payload:
             continue
-        # Retry any task whose previous attempt recorded an error.
+        # Retry any simulation whose previous attempt recorded an error.
         if payload.get("error") is not None:
             continue
         task_id = str(payload["task_id"])
-        records[task_id] = trace_payload_to_record(payload)
-        traces[task_id] = payload
+        trial_idx = _resolve_trace_trial_idx(trace_file, payload)
+        normalized_payload = dict(payload)
+        normalized_payload.setdefault("trial_idx", trial_idx)
+        key = (task_id, trial_idx)
+        records[key] = trace_payload_to_record(normalized_payload)
+        traces[key] = normalized_payload
 
+    return records, traces
+
+
+def load_completed_task_traces(
+    run_dir: Path,
+) -> tuple[dict[str, TaskTraceRecord], dict[str, dict[str, Any]]]:
+    """Load error-free completed single-trial task records and trace payloads."""
+    trial_records, trial_traces = load_completed_trial_traces(run_dir)
+    records: dict[str, TaskTraceRecord] = {}
+    traces: dict[str, dict[str, Any]] = {}
+    for (task_id, trial_idx), record in trial_records.items():
+        if trial_idx == 0 or task_id not in records:
+            records[task_id] = record
+            traces[task_id] = trial_traces[(task_id, trial_idx)]
     return records, traces
 
 

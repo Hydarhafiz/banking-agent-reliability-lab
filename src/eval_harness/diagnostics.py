@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 from eval_harness.manifest import compute_cache_hit_rate_pct
@@ -104,6 +105,26 @@ class TaskDiagnostic:
     actual_billed_cost_usd: Decimal = Decimal("0")
     uncached_estimated_cost_usd: Decimal = Decimal("0")
     guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
+    trial_idx: int = 0
+    trial_seed: int | None = None
+    expected_action_count: int = 0
+    matched_action_count: int = 0
+    action_completion_rate: float | None = None
+    max_turn_prompt_tokens: int = 0
+    long_context_turns_over_100k: int = 0
+    guard_unrecovered_details: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class RewardBasisOutcome:
+    """Outcome breakdown for simulations sharing a reward_basis (e.g. DB vs. ACTION)."""
+
+    simulations_total: int
+    simulations_passed: int
+    pass_rate_pct: float
+    unique_tasks: int
+    tasks_all_passed: int
+    tasks_at_least_1_passed: int
 
 
 @dataclass(frozen=True)
@@ -149,6 +170,65 @@ class RunDiagnosticsSummary:
     guard_triggers_total: int = 0
     guard_triggers_recovered: int = 0
     guard_triggers_by_type: dict[str, int] = field(default_factory=dict)
+    num_trials: int = 1
+    unique_tasks_count: int = 0
+    pass_hat_k_pct: dict[int, float] = field(default_factory=dict)
+    pass_hat_1_raw: str = "0/0"
+    pass_hat_4_raw: str | None = None
+    tasks_all_trials_passed: int = 0
+    tasks_at_least_1_passed: int = 0
+    at_least_1_passed_raw: str = "0/0"
+    at_least_1_passed_pct: float = 0.0
+    pass_hat_1_wilson_95_pct: tuple[float, float] = (0.0, 0.0)
+    pass_hat_4_wilson_95_pct: tuple[float, float] | None = None
+    reward_basis_breakdown: dict[str, RewardBasisOutcome] = field(default_factory=dict)
+    mean_action_completion_rate: float | None = None
+    median_action_completion_rate: float | None = None
+    action_completion_note: str = (
+        "Internal diagnostic metric only (fraction of expected evaluation_criteria.actions "
+        "matched per simulation; NOT a pass score)."
+    )
+    guard_recovery_rate_pct: float = 0.0
+    guard_recovered_by_type: dict[str, int] = field(default_factory=dict)
+    guard_unrecovered_details: tuple[dict[str, Any], ...] = ()
+    simulations_over_100k_context: int = 0
+    long_context_turns_over_100k: int = 0
+    mean_billed_cost_per_simulation_usd: Decimal = Decimal("0")
+    cost_per_successful_simulation_usd: Decimal | None = None
+    agent_core_git_sha: str = ""
+
+
+@dataclass(frozen=True)
+class PairedTaskComparison:
+    """Task-level paired comparison between two multi-trial runs."""
+
+    task_id: str
+    baseline_passes: int
+    baseline_trials: int
+    candidate_passes: int
+    candidate_trials: int
+    delta_passes: int
+    baseline_mean_action_completion_rate: float | None
+    candidate_mean_action_completion_rate: float | None
+    baseline_mean_doc_recall: float | None
+    candidate_mean_doc_recall: float | None
+    baseline_guard_triggers: int
+    candidate_guard_triggers: int
+    baseline_guard_recovered: int
+    candidate_guard_recovered: int
+
+
+@dataclass(frozen=True)
+class MultiTrialComparisonSummary:
+    """Paired task-level comparison across baseline and candidate multi-trial runs."""
+
+    baseline_run_id: str
+    candidate_run_id: str
+    candidate_more_passes: tuple[str, ...]
+    tied_passing: tuple[str, ...]
+    tied_zero_passes: tuple[str, ...]
+    candidate_fewer_passes: tuple[str, ...]
+    per_task: tuple[PairedTaskComparison, ...]
 
 
 @dataclass(frozen=True)
@@ -159,6 +239,42 @@ class OracleComparisonMatrix:
     passed_golden_only: tuple[str, ...]
     failed_both: tuple[str, ...]
     passed_bm25_only: tuple[str, ...]
+
+
+_Z_95 = NormalDist().inv_cdf(0.975)
+
+
+def compute_pass_hat_k(num_trials: int, success_count: int, k: int) -> float:
+    """Compute tau2-bench combinatorial pass^k = C(c, k) / C(n, k) for one task."""
+    if k <= 0:
+        raise ValueError(f"k must be positive, got {k}")
+    if num_trials < k:
+        raise ValueError(f"num_trials ({num_trials}) cannot be less than k ({k}).")
+    if success_count < 0 or success_count > num_trials:
+        raise ValueError(
+            f"success_count ({success_count}) must be in [0, num_trials={num_trials}]."
+        )
+    if success_count < k:
+        return 0.0
+    return math.comb(success_count, k) / math.comb(num_trials, k)
+
+
+def compute_wilson_ci_95(successes: int, total: int) -> tuple[float, float]:
+    """Compute a 95% Wilson score confidence interval (lower_pct, upper_pct)."""
+    if total <= 0:
+        return (0.0, 0.0)
+    if successes < 0 or successes > total:
+        raise ValueError(f"successes ({successes}) must be in [0, total={total}].")
+    p_hat = successes / total
+    z2 = _Z_95 * _Z_95
+    denom = 1.0 + (z2 / total)
+    center = (p_hat + (z2 / (2.0 * total))) / denom
+    half_width = (
+        _Z_95 * math.sqrt((p_hat * (1.0 - p_hat)) / total + (z2 / (4.0 * total * total))) / denom
+    )
+    low = max(0.0, center - half_width) * 100.0
+    high = min(1.0, center + half_width) * 100.0
+    return (round(low, 2), round(high, 2))
 
 
 def compute_percentile(values: Sequence[float], percentile: float) -> float:
@@ -249,17 +365,44 @@ def _extract_task_cost_usd(trace: Mapping[str, Any]) -> Decimal:
 def analyze_task_trace(
     trace: Mapping[str, Any],
     required_documents: Sequence[str] | None = None,
+    *,
+    expected_action_count: int | None = None,
+    task_reward_basis: Sequence[str] | None = None,
 ) -> TaskDiagnostic:
     """Compute offline metrics, document recall, and failure signals for a task trace."""
     task_id = str(trace["task_id"])
+    trial_idx = int(trace.get("trial_idx", 0) or 0)
+    raw_seed = trace.get("trial_seed")
+    trial_seed = int(raw_seed) if raw_seed is not None else None
     passed = bool(trace.get("passed", False))
     reward = float(trace.get("reward", 0.0))
     reward_breakdown = trace.get("reward_breakdown") or {}
-    reward_basis = tuple(sorted(str(k) for k in reward_breakdown))
+    reward_info = trace.get("reward_info")
+    if reward_breakdown:
+        reward_basis = tuple(sorted(str(k) for k in reward_breakdown))
+    elif isinstance(reward_info, Mapping) and reward_info.get("reward_basis"):
+        reward_basis = tuple(sorted(str(k) for k in reward_info["reward_basis"]))
+    elif task_reward_basis:
+        reward_basis = tuple(sorted(str(k) for k in task_reward_basis))
+    else:
+        reward_basis = ()
     termination_reason = str(trace.get("termination_reason") or "unknown")
     agent_turns = int(trace.get("agent_turns", 0))
     latency_ms = float(trace.get("latency_ms", 0.0))
     error = str(trace["error"]) if trace.get("error") is not None else None
+    max_turn_prompt_tokens = int(trace.get("max_turn_prompt_tokens", 0) or 0)
+    long_context_turns_over_100k = int(trace.get("long_context_turns_over_100k", 0) or 0)
+
+    if isinstance(reward_info, Mapping) and reward_info.get("action_checks"):
+        checks = [c for c in reward_info["action_checks"] if isinstance(c, Mapping)]
+        resolved_expected_actions = len(checks)
+        matched_actions = sum(1 for c in checks if bool(c.get("action_match")))
+    else:
+        resolved_expected_actions = int(expected_action_count or 0)
+        matched_actions = 0
+    action_completion_rate = (
+        (matched_actions / resolved_expected_actions) if resolved_expected_actions > 0 else None
+    )
 
     tokens = trace.get("tokens") or {}
     agent_prompt = int(tokens.get("agent_prompt", trace.get("agent_prompt_tokens", 0)) or 0)
@@ -359,6 +502,18 @@ def analyze_task_trace(
         sorted(Counter(str(gt.get("guard_type") or "") for gt in raw_triggers).items())
     )
     guard_triggers_recovered = sum(1 for gt in raw_triggers if bool(gt.get("recovered", False)))
+    guard_unrecovered_details = tuple(
+        {
+            "task_id": task_id,
+            "trial_idx": trial_idx,
+            "turn": int(gt.get("turn", 0)),
+            "guard_type": str(gt.get("guard_type") or ""),
+            "tool_name": str(gt.get("tool_name") or ""),
+            "detail": str(gt.get("detail") or ""),
+        }
+        for gt in raw_triggers
+        if not bool(gt.get("recovered", False))
+    )
 
     req_docs = [str(doc_id) for doc_id in (required_documents or ())]
     if req_docs:
@@ -411,21 +566,52 @@ def analyze_task_trace(
         actual_billed_cost_usd=actual_billed_cost_usd,
         uncached_estimated_cost_usd=uncached_estimated_cost_usd,
         guard_triggers_by_type=guard_triggers_by_type,
+        trial_idx=trial_idx,
+        trial_seed=trial_seed,
+        expected_action_count=resolved_expected_actions,
+        matched_action_count=matched_actions,
+        action_completion_rate=action_completion_rate,
+        max_turn_prompt_tokens=max_turn_prompt_tokens,
+        long_context_turns_over_100k=long_context_turns_over_100k,
+        guard_unrecovered_details=guard_unrecovered_details,
     )
 
 
-def _load_required_documents_offline(
+@dataclass(frozen=True)
+class _OfflineTaskMetadata:
+    required_documents: list[str]
+    expected_action_count: int
+    reward_basis: tuple[str, ...]
+
+
+def _load_task_metadata_offline(
     task_ids: Sequence[str],
     tasks_dir: Path,
-) -> dict[str, list[str]]:
-    required_by_task: dict[str, list[str]] = {}
+) -> dict[str, _OfflineTaskMetadata]:
+    meta_by_task: dict[str, _OfflineTaskMetadata] = {}
     for task_id in task_ids:
         task_path = tasks_dir / f"{task_id}.json"
         if not task_path.is_file():
             raise FileNotFoundError(f"Task JSON not found for offline recall: {task_path}")
         raw = json.loads(task_path.read_text(encoding="utf-8"))
-        required_by_task[task_id] = [str(d) for d in (raw.get("required_documents") or [])]
-    return required_by_task
+        eval_criteria = raw.get("evaluation_criteria") or {}
+        meta_by_task[task_id] = _OfflineTaskMetadata(
+            required_documents=[str(d) for d in (raw.get("required_documents") or [])],
+            expected_action_count=len(eval_criteria.get("actions") or []),
+            reward_basis=tuple(sorted(str(x) for x in (eval_criteria.get("reward_basis") or []))),
+        )
+    return meta_by_task
+
+
+def _resolve_trial_trace_path(traces_dir: Path, task_id: str, trial_idx: int) -> Path | None:
+    trial_path = traces_dir / f"{task_id}__trial_{trial_idx}.json"
+    if trial_path.is_file():
+        return trial_path
+    if trial_idx == 0:
+        legacy_path = traces_dir / f"{task_id}.json"
+        if legacy_path.is_file():
+            return legacy_path
+    return None
 
 
 def analyze_run_dir(
@@ -433,6 +619,7 @@ def analyze_run_dir(
     *,
     tasks_dir: Path | None = None,
     splits_file: Path | None = None,
+    confirm_frozen_held_out_eval: bool = False,
 ) -> RunDiagnosticsSummary:
     """Analyze a persisted evaluation run directory offline."""
     manifest_path = run_dir / "manifest.json"
@@ -441,13 +628,14 @@ def analyze_run_dir(
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     split_name = str(manifest.get("split") or "unknown")
-    if split_name == PROTECTED_SPLIT:
+    if split_name == PROTECTED_SPLIT and not confirm_frozen_held_out_eval:
         raise HeldOutFirewallError(
-            "Refusing to analyze a 'held_out' run manifest under the Dev/Held-Out firewall."
+            "Refusing to analyze a 'held_out' run manifest under the Dev/Held-Out firewall "
+            "(pass confirm_frozen_held_out_eval=True / --confirm-frozen-held-out-eval to unlock)."
         )
 
     task_ids = [str(tid) for tid in (manifest.get("task_ids") or [])]
-    if splits_file is not None and splits_file.is_file():
+    if splits_file is not None and splits_file.is_file() and not confirm_frozen_held_out_eval:
         split_manifest = load_task_splits(splits_file)
         protected_ids = set(split_manifest.splits.get(PROTECTED_SPLIT, ()))
         leaked = [tid for tid in task_ids if tid in protected_ids]
@@ -456,25 +644,32 @@ def analyze_run_dir(
                 f"Manifest references held_out task(s) {leaked}, blocked by firewall."
             )
 
-    required_by_task: dict[str, list[str]] = {}
+    task_meta_by_id: dict[str, _OfflineTaskMetadata] = {}
     if tasks_dir is not None:
-        required_by_task = _load_required_documents_offline(task_ids, tasks_dir)
+        task_meta_by_id = _load_task_metadata_offline(task_ids, tasks_dir)
 
+    num_trials = max(1, int(manifest.get("num_trials") or 1))
     traces_dir = run_dir / "traces"
     per_task_list: list[TaskDiagnostic] = []
-    for task_id in task_ids:
-        trace_path = traces_dir / f"{task_id}.json"
-        if not trace_path.is_file():
-            continue
-        trace_payload = json.loads(trace_path.read_text(encoding="utf-8"))
-        per_task_list.append(
-            analyze_task_trace(
-                trace_payload,
-                required_documents=required_by_task.get(task_id),
+    for trial_idx in range(num_trials):
+        for task_id in task_ids:
+            trace_path = _resolve_trial_trace_path(traces_dir, task_id, trial_idx)
+            if trace_path is None:
+                continue
+            trace_payload = json.loads(trace_path.read_text(encoding="utf-8"))
+            if "trial_idx" not in trace_payload:
+                trace_payload["trial_idx"] = trial_idx
+            task_meta = task_meta_by_id.get(task_id)
+            per_task_list.append(
+                analyze_task_trace(
+                    trace_payload,
+                    required_documents=task_meta.required_documents if task_meta else None,
+                    expected_action_count=task_meta.expected_action_count if task_meta else None,
+                    task_reward_basis=task_meta.reward_basis if task_meta else None,
+                )
             )
-        )
 
-    tasks_scheduled = int(manifest.get("tasks_scheduled") or len(task_ids))
+    tasks_scheduled = int(manifest.get("tasks_scheduled") or (len(task_ids) * num_trials))
     tasks_completed = len(per_task_list)
     tasks_passed = sum(1 for t in per_task_list if t.passed)
     tasks_errored = sum(1 for t in per_task_list if t.error is not None)
@@ -513,10 +708,117 @@ def analyze_run_dir(
         (t.uncached_estimated_cost_usd for t in per_task_list), Decimal("0")
     )
     guard_counter: Counter[str] = Counter()
+    guard_recovered_counter: Counter[str] = Counter()
+    unrecovered_details: list[dict[str, Any]] = []
     for t in per_task_list:
         guard_counter.update(t.guard_triggers_by_type)
+        unrec_by_type = Counter(str(item["guard_type"]) for item in t.guard_unrecovered_details)
+        for gtype, count in t.guard_triggers_by_type.items():
+            guard_recovered_counter[gtype] += max(0, count - unrec_by_type.get(gtype, 0))
+        unrecovered_details.extend(t.guard_unrecovered_details)
     guard_triggers_total = sum(t.signals.guard_triggers_count for t in per_task_list)
     guard_triggers_recovered = sum(t.signals.guard_triggers_recovered for t in per_task_list)
+    guard_recovery_rate_pct = (
+        round((guard_triggers_recovered / guard_triggers_total) * 100.0, 2)
+        if guard_triggers_total > 0
+        else 0.0
+    )
+
+    ordered_task_ids = task_ids if task_ids else sorted({t.task_id for t in per_task_list})
+    unique_tasks_count = len(ordered_task_ids)
+    by_task: dict[str, list[TaskDiagnostic]] = {tid: [] for tid in ordered_task_ids}
+    for t in per_task_list:
+        by_task.setdefault(t.task_id, []).append(t)
+
+    pass_hat_k_pct: dict[int, float] = {}
+    for k in range(1, num_trials + 1):
+        task_scores = [
+            compute_pass_hat_k(
+                len(by_task[tid]),
+                sum(1 for t in by_task[tid] if t.passed),
+                k,
+            )
+            for tid in ordered_task_ids
+            if len(by_task[tid]) >= k
+        ]
+        if task_scores:
+            pass_hat_k_pct[k] = round((sum(task_scores) / len(task_scores)) * 100.0, 2)
+        else:
+            pass_hat_k_pct[k] = 0.0
+
+    tasks_all_trials_passed = sum(
+        1
+        for tid in ordered_task_ids
+        if len(by_task[tid]) >= num_trials and all(t.passed for t in by_task[tid])
+    )
+    tasks_at_least_1_passed = sum(
+        1 for tid in ordered_task_ids if any(t.passed for t in by_task[tid])
+    )
+    pass_hat_4_raw = f"{tasks_all_trials_passed}/{unique_tasks_count}" if num_trials >= 4 else None
+    at_least_1_passed_raw = f"{tasks_at_least_1_passed}/{unique_tasks_count}"
+    at_least_1_passed_pct = (
+        round((tasks_at_least_1_passed / unique_tasks_count) * 100.0, 2)
+        if unique_tasks_count > 0
+        else 0.0
+    )
+    pass_hat_1_wilson = compute_wilson_ci_95(tasks_passed, denom)
+    pass_hat_4_wilson = (
+        compute_wilson_ci_95(tasks_all_trials_passed, unique_tasks_count)
+        if num_trials >= 4
+        else None
+    )
+
+    by_basis: dict[str, list[TaskDiagnostic]] = {}
+    for t in per_task_list:
+        basis_key = "+".join(t.reward_basis) if t.reward_basis else "UNKNOWN"
+        by_basis.setdefault(basis_key, []).append(t)
+    reward_basis_breakdown: dict[str, RewardBasisOutcome] = {}
+    for basis_key in sorted(by_basis):
+        sims = by_basis[basis_key]
+        basis_tasks = sorted({t.task_id for t in sims})
+        sims_by_task: dict[str, list[TaskDiagnostic]] = {tid: [] for tid in basis_tasks}
+        for t in sims:
+            sims_by_task[t.task_id].append(t)
+        sims_passed = sum(1 for t in sims if t.passed)
+        reward_basis_breakdown[basis_key] = RewardBasisOutcome(
+            simulations_total=len(sims),
+            simulations_passed=sims_passed,
+            pass_rate_pct=round((sims_passed / len(sims)) * 100.0, 2) if sims else 0.0,
+            unique_tasks=len(basis_tasks),
+            tasks_all_passed=sum(
+                1
+                for tid in basis_tasks
+                if len(sims_by_task[tid]) >= num_trials and all(t.passed for t in sims_by_task[tid])
+            ),
+            tasks_at_least_1_passed=sum(
+                1 for tid in basis_tasks if any(t.passed for t in sims_by_task[tid])
+            ),
+        )
+
+    action_rates = [
+        t.action_completion_rate for t in per_task_list if t.action_completion_rate is not None
+    ]
+    mean_action_completion_rate = (
+        round(sum(action_rates) / len(action_rates), 4) if action_rates else None
+    )
+    median_action_completion_rate = (
+        round(compute_percentile(action_rates, 50.0), 4) if action_rates else None
+    )
+
+    simulations_over_100k_context = sum(
+        1
+        for t in per_task_list
+        if t.max_turn_prompt_tokens >= 100_000 or t.long_context_turns_over_100k > 0
+    )
+    long_context_turns_over_100k = sum(t.long_context_turns_over_100k for t in per_task_list)
+    mean_billed_cost_per_simulation_usd = (
+        (total_actual_billed_cost_usd / Decimal(tasks_completed))
+        if tasks_completed > 0
+        else Decimal("0")
+    )
+    cost_per_successful_simulation_usd = (
+        (total_actual_billed_cost_usd / Decimal(tasks_passed)) if tasks_passed > 0 else None
+    )
 
     return RunDiagnosticsSummary(
         run_id=str(manifest.get("run_id") or run_dir.name),
@@ -568,6 +870,110 @@ def analyze_run_dir(
         guard_triggers_total=guard_triggers_total,
         guard_triggers_recovered=guard_triggers_recovered,
         guard_triggers_by_type=dict(sorted(guard_counter.items())),
+        num_trials=num_trials,
+        unique_tasks_count=unique_tasks_count,
+        pass_hat_k_pct=pass_hat_k_pct,
+        pass_hat_1_raw=pass_at_1_str,
+        pass_hat_4_raw=pass_hat_4_raw,
+        tasks_all_trials_passed=tasks_all_trials_passed,
+        tasks_at_least_1_passed=tasks_at_least_1_passed,
+        at_least_1_passed_raw=at_least_1_passed_raw,
+        at_least_1_passed_pct=at_least_1_passed_pct,
+        pass_hat_1_wilson_95_pct=pass_hat_1_wilson,
+        pass_hat_4_wilson_95_pct=pass_hat_4_wilson,
+        reward_basis_breakdown=reward_basis_breakdown,
+        mean_action_completion_rate=mean_action_completion_rate,
+        median_action_completion_rate=median_action_completion_rate,
+        guard_recovery_rate_pct=guard_recovery_rate_pct,
+        guard_recovered_by_type=dict(sorted(guard_recovered_counter.items())),
+        guard_unrecovered_details=tuple(unrecovered_details),
+        simulations_over_100k_context=simulations_over_100k_context,
+        long_context_turns_over_100k=long_context_turns_over_100k,
+        mean_billed_cost_per_simulation_usd=mean_billed_cost_per_simulation_usd,
+        cost_per_successful_simulation_usd=cost_per_successful_simulation_usd,
+        agent_core_git_sha=str(manifest.get("agent_core_git_sha") or ""),
+    )
+
+
+def compare_multi_trial_runs(
+    baseline_summary: RunDiagnosticsSummary,
+    candidate_summary: RunDiagnosticsSummary,
+) -> MultiTrialComparisonSummary:
+    """Compare baseline (e.g. H0) and candidate (e.g. H2) across shared multi-trial tasks."""
+    baseline_by_id: dict[str, list[TaskDiagnostic]] = {}
+    for t in baseline_summary.per_task:
+        baseline_by_id.setdefault(t.task_id, []).append(t)
+
+    candidate_by_id: dict[str, list[TaskDiagnostic]] = {}
+    for t in candidate_summary.per_task:
+        candidate_by_id.setdefault(t.task_id, []).append(t)
+
+    shared_ids = sorted(set(baseline_by_id) & set(candidate_by_id))
+    candidate_more: list[str] = []
+    tied_passing: list[str] = []
+    tied_zero: list[str] = []
+    candidate_fewer: list[str] = []
+    per_task: list[PairedTaskComparison] = []
+
+    for task_id in shared_ids:
+        b_trials = baseline_by_id[task_id]
+        c_trials = candidate_by_id[task_id]
+        b_passes = sum(1 for t in b_trials if t.passed)
+        c_passes = sum(1 for t in c_trials if t.passed)
+        delta = c_passes - b_passes
+        if delta > 0:
+            candidate_more.append(task_id)
+        elif delta < 0:
+            candidate_fewer.append(task_id)
+        elif c_passes > 0:
+            tied_passing.append(task_id)
+        else:
+            tied_zero.append(task_id)
+
+        b_actions = [
+            t.action_completion_rate for t in b_trials if t.action_completion_rate is not None
+        ]
+        c_actions = [
+            t.action_completion_rate for t in c_trials if t.action_completion_rate is not None
+        ]
+        b_recalls = [t.doc_recall for t in b_trials if t.doc_recall is not None]
+        c_recalls = [t.doc_recall for t in c_trials if t.doc_recall is not None]
+
+        per_task.append(
+            PairedTaskComparison(
+                task_id=task_id,
+                baseline_passes=b_passes,
+                baseline_trials=len(b_trials),
+                candidate_passes=c_passes,
+                candidate_trials=len(c_trials),
+                delta_passes=delta,
+                baseline_mean_action_completion_rate=(
+                    round(sum(b_actions) / len(b_actions), 4) if b_actions else None
+                ),
+                candidate_mean_action_completion_rate=(
+                    round(sum(c_actions) / len(c_actions), 4) if c_actions else None
+                ),
+                baseline_mean_doc_recall=(
+                    round(sum(b_recalls) / len(b_recalls), 4) if b_recalls else None
+                ),
+                candidate_mean_doc_recall=(
+                    round(sum(c_recalls) / len(c_recalls), 4) if c_recalls else None
+                ),
+                baseline_guard_triggers=sum(t.signals.guard_triggers_count for t in b_trials),
+                candidate_guard_triggers=sum(t.signals.guard_triggers_count for t in c_trials),
+                baseline_guard_recovered=sum(t.signals.guard_triggers_recovered for t in b_trials),
+                candidate_guard_recovered=sum(t.signals.guard_triggers_recovered for t in c_trials),
+            )
+        )
+
+    return MultiTrialComparisonSummary(
+        baseline_run_id=baseline_summary.run_id,
+        candidate_run_id=candidate_summary.run_id,
+        candidate_more_passes=tuple(candidate_more),
+        tied_passing=tuple(tied_passing),
+        tied_zero_passes=tuple(tied_zero),
+        candidate_fewer_passes=tuple(candidate_fewer),
+        per_task=tuple(per_task),
     )
 
 
@@ -617,6 +1023,14 @@ def summary_to_dict(summary: RunDiagnosticsSummary) -> dict[str, Any]:
     data["mean_cost_usd"] = f"{summary.mean_cost_usd:.6f}"
     data["total_actual_billed_cost_usd"] = f"{summary.total_actual_billed_cost_usd:.6f}"
     data["total_uncached_estimated_cost_usd"] = f"{summary.total_uncached_estimated_cost_usd:.6f}"
+    data["mean_billed_cost_per_simulation_usd"] = (
+        f"{summary.mean_billed_cost_per_simulation_usd:.6f}"
+    )
+    data["cost_per_successful_simulation_usd"] = (
+        f"{summary.cost_per_successful_simulation_usd:.6f}"
+        if summary.cost_per_successful_simulation_usd is not None
+        else None
+    )
     for task_entry, orig in zip(data["per_task"], summary.per_task, strict=True):
         task_entry["cost_usd"] = f"{orig.cost_usd:.6f}"
         task_entry["actual_billed_cost_usd"] = f"{orig.actual_billed_cost_usd:.6f}"
@@ -628,6 +1042,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze evaluation run traces offline.")
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--compare-oracle-dir", type=Path, default=None)
+    parser.add_argument("--compare-run-dir", type=Path, default=None)
     parser.add_argument(
         "--tasks-dir",
         type=Path,
@@ -639,12 +1054,18 @@ def main() -> int:
         type=Path,
         default=Path("configs/task_splits.json"),
     )
+    parser.add_argument(
+        "--confirm-frozen-held-out-eval",
+        action="store_true",
+        help="Explicit opt-in required to analyze frozen 'held_out' run artifacts.",
+    )
     args = parser.parse_args()
 
     summary = analyze_run_dir(
         args.run_dir,
         tasks_dir=args.tasks_dir,
         splits_file=args.splits_file,
+        confirm_frozen_held_out_eval=args.confirm_frozen_held_out_eval,
     )
     output: dict[str, Any] = {"run_summary": summary_to_dict(summary)}
     if args.compare_oracle_dir is not None:
@@ -652,10 +1073,21 @@ def main() -> int:
             args.compare_oracle_dir,
             tasks_dir=args.tasks_dir,
             splits_file=args.splits_file,
+            confirm_frozen_held_out_eval=args.confirm_frozen_held_out_eval,
         )
         matrix = compare_bm25_and_oracle(summary, oracle_summary)
         output["oracle_summary"] = summary_to_dict(oracle_summary)
         output["comparison_matrix"] = asdict(matrix)
+    if args.compare_run_dir is not None:
+        candidate_summary = analyze_run_dir(
+            args.compare_run_dir,
+            tasks_dir=args.tasks_dir,
+            splits_file=args.splits_file,
+            confirm_frozen_held_out_eval=args.confirm_frozen_held_out_eval,
+        )
+        comparison = compare_multi_trial_runs(summary, candidate_summary)
+        output["candidate_summary"] = summary_to_dict(candidate_summary)
+        output["multi_trial_comparison"] = asdict(comparison)
 
     print(json.dumps(output, indent=2))
     return 0

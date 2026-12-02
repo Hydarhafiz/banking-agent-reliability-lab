@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import importlib.metadata
+import inspect
 import json
 import os
 import subprocess
@@ -41,8 +42,7 @@ from eval_harness.manifest import (
     ToolCallRecord,
     build_decimal_cost_float,
     compute_cache_hit_rate_pct,
-    load_completed_task_traces,
-    trace_payload_to_record,
+    load_completed_trial_traces,
     write_manifest,
     write_task_trace,
 )
@@ -65,7 +65,7 @@ class TaskExecutionResult:
     aborted_for_budget: bool = False
 
 
-TaskExecutor = Callable[[str, BudgetGuard], TaskExecutionResult]
+TaskExecutor = Callable[..., TaskExecutionResult]
 
 
 def _resolve_repo_root() -> Path:
@@ -81,6 +81,44 @@ def _get_git_commit(repo_root: Path) -> str:
         check=False,
     )
     return res.stdout.strip() if res.returncode == 0 else "unknown"
+
+
+def _is_agent_core_clean(repo_root: Path) -> bool:
+    if not (repo_root / ".git").exists():
+        return True
+    res = subprocess.run(
+        ["git", "status", "--porcelain", "--", "src/agent_core"],
+        cwd=repo_root,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return res.returncode == 0 and not res.stdout.strip()
+
+
+def _get_agent_core_git_sha(repo_root: Path) -> str:
+    res = subprocess.run(
+        ["git", "rev-parse", "HEAD:src/agent_core"],
+        cwd=repo_root,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return "unknown"
+    sha = res.stdout.strip()
+    return sha if _is_agent_core_clean(repo_root) else f"{sha}-dirty"
+
+
+def _get_agent_core_last_commit(repo_root: Path) -> str:
+    res = subprocess.run(
+        ["git", "log", "-n", "1", "--format=%H", "--", "src/agent_core"],
+        cwd=repo_root,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return res.stdout.strip() if res.returncode == 0 and res.stdout.strip() else "unknown"
 
 
 def _get_tau2_commit(repo_root: Path) -> str:
@@ -195,13 +233,14 @@ def select_execution_task_ids(
     requested_task_ids: Sequence[str] | None = None,
     *,
     split_manifest: TaskSplitManifest | None = None,
+    allow_held_out: bool = False,
 ) -> list[str]:
     """Filter executable split task IDs while enforcing the held-out firewall."""
     if not requested_task_ids:
         return list(split_task_ids)
 
     protected_ids = set()
-    if split_manifest is not None:
+    if split_manifest is not None and not allow_held_out:
         protected_ids = set(split_manifest.splits.get(PROTECTED_SPLIT, ()))
 
     allowed_ids = set(split_task_ids)
@@ -228,12 +267,12 @@ def select_execution_task_ids(
 
 def _seed_budget_guard_from_records(
     budget_guard: BudgetGuard,
-    completed_records: dict[str, TaskTraceRecord],
-    completed_traces: dict[str, dict[str, Any]],
+    completed_records: Mapping[Any, TaskTraceRecord],
+    completed_traces: Mapping[Any, dict[str, Any]],
 ) -> None:
-    """Replay prior completed task usage into BudgetGuard when resuming a run."""
-    for task_id, record in completed_records.items():
-        trace = completed_traces.get(task_id) or {}
+    """Replay prior completed trial usage into BudgetGuard when resuming a run."""
+    for key, record in completed_records.items():
+        trace = completed_traces.get(key) or {}
         cost_breakdown = trace.get("cost_breakdown") or {}
         if "agent_usd" in cost_breakdown or "user_usd" in cost_breakdown:
             agent_cost = Decimal(str(cost_breakdown.get("agent_usd", "0")))
@@ -261,10 +300,15 @@ def _build_manifest(
     run_id: str,
     created_at_utc: str,
     task_ids: list[str],
-    records_by_id: dict[str, TaskTraceRecord],
+    records_by_trial: dict[tuple[str, int], TaskTraceRecord],
     budget_guard: BudgetGuard,
 ) -> RunManifest:
-    ordered_results = [records_by_id[tid] for tid in task_ids if tid in records_by_id]
+    ordered_results = [
+        records_by_trial[(tid, tidx)]
+        for tidx in range(run_config.num_trials)
+        for tid in task_ids
+        if (tid, tidx) in records_by_trial
+    ]
     total_tokens = sum(r.total_tokens for r in ordered_results)
     total_prompt_tokens = sum(r.agent_prompt_tokens + r.user_prompt_tokens for r in ordered_results)
     total_cached_tokens = sum(r.total_cached_tokens for r in ordered_results)
@@ -278,8 +322,9 @@ def _build_manifest(
     triggers_by_type = dict(sorted(Counter(gt.guard_type for gt in all_triggers).items()))
     warnings = [
         (
-            f"Long-context pricing tier warning: {r.task_id} reached "
-            f"max_turn_prompt_tokens={r.max_turn_prompt_tokens} (>= 100,000) "
+            f"Long-context pricing tier warning: "
+            f"{f'{r.task_id} (trial {r.trial_idx})' if run_config.num_trials > 1 else r.task_id} "
+            f"reached max_turn_prompt_tokens={r.max_turn_prompt_tokens} (>= 100,000) "
             f"across {r.long_context_turns_over_100k} turn(s)."
         )
         for r in ordered_results
@@ -315,7 +360,7 @@ def _build_manifest(
         agent_temperature=run_config.agent_temperature,
         agent_llm_args=build_agent_llm_args(run_config),
         user_llm_args=dict(resolved_user_llm_args),
-        tasks_scheduled=len(task_ids),
+        tasks_scheduled=len(task_ids) * run_config.num_trials,
         agent_features=run_config.agent_features.to_dict(),
         total_prompt_tokens=total_prompt_tokens,
         total_cached_tokens=total_cached_tokens,
@@ -327,6 +372,8 @@ def _build_manifest(
         guard_triggers_by_type=triggers_by_type,
         orchestrator_max_steps=run_config.orchestrator_max_steps,
         warnings=warnings,
+        agent_core_git_sha=_get_agent_core_git_sha(repo_root),
+        agent_core_last_commit=_get_agent_core_last_commit(repo_root),
     )
 
 
@@ -363,7 +410,14 @@ def _build_tau2_task_executor(
         run_config.fallback_pricing_per_1m_tokens,
     )
 
-    def _execute_task(task_id: str, budget_guard: BudgetGuard) -> TaskExecutionResult:
+    def _execute_task(
+        task_id: str,
+        budget_guard: BudgetGuard,
+        *,
+        trial_idx: int = 0,
+        trial_seed: int | None = None,
+    ) -> TaskExecutionResult:
+        effective_seed = run_config.seed + trial_idx if trial_seed is None else trial_seed
         task = all_tasks[task_id]
         allowlist = _derive_read_log_allowlist(task)
         # Never pass task (which carries required_documents) into bm25 environment creation.
@@ -421,7 +475,7 @@ def _build_tau2_task_executor(
             task=task,
             max_steps=run_config.orchestrator_max_steps,
             max_errors=run_config.max_errors,
-            seed=run_config.seed,
+            seed=effective_seed,
             # Match tau2 TextRunConfig.enforce_communication_protocol=False default so user
             # tool calls accompanied by text do not trigger premature USER_ERROR terminations.
             validate_communication=False,
@@ -583,9 +637,13 @@ def _build_tau2_task_executor(
             guard_triggers=guard_trigger_records,
             max_turn_prompt_tokens=max_turn_prompt_tokens,
             long_context_turns_over_100k=long_context_turns_over_100k,
+            trial_idx=trial_idx,
+            trial_seed=effective_seed,
         )
         trace_payload: dict[str, Any] = {
             "task_id": task_id,
+            "trial_idx": trial_idx,
+            "trial_seed": effective_seed,
             "passed": passed,
             "reward": reward,
             "reward_breakdown": reward_breakdown,
@@ -638,6 +696,16 @@ def _build_tau2_task_executor(
     return _execute_task
 
 
+def _executor_accepts_trial_kwargs(executor: TaskExecutor) -> bool:
+    try:
+        params = inspect.signature(executor).parameters
+    except (TypeError, ValueError):
+        return False
+    if "trial_idx" in params or "trial_seed" in params:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
 def _run_eval_batch(
     *,
     repo_root: Path,
@@ -677,10 +745,10 @@ def _run_eval_batch(
         project_cost_ceiling_usd=run_config.budget.project_cost_ceiling_usd,
     )
 
-    records_by_id: dict[str, TaskTraceRecord] = {}
+    records_by_trial: dict[tuple[str, int], TaskTraceRecord] = {}
     if resume_dir is not None:
-        completed_records, completed_traces = load_completed_task_traces(run_dir)
-        records_by_id.update(completed_records)
+        completed_records, completed_traces = load_completed_trial_traces(run_dir)
+        records_by_trial.update(completed_records)
         _seed_budget_guard_from_records(budget_guard, completed_records, completed_traces)
 
     executor = task_executor or _build_tau2_task_executor(
@@ -689,23 +757,55 @@ def _run_eval_batch(
         model_infos=model_infos,
         resolved_user_llm_args=resolved_user_llm_args,
     )
+    pass_trial_kwargs = _executor_accepts_trial_kwargs(executor)
+    multi_trial = run_config.num_trials > 1
 
-    for task_id in task_ids:
-        if task_id in records_by_id:
-            rec = records_by_id[task_id]
+    scheduled_trials = [
+        (task_id, trial_idx, run_config.seed + trial_idx)
+        for trial_idx in range(run_config.num_trials)
+        for task_id in task_ids
+    ]
+
+    for task_id, trial_idx, trial_seed in scheduled_trials:
+        trial_key = (task_id, trial_idx)
+        label = f"{task_id}][trial={trial_idx},seed={trial_seed}" if multi_trial else task_id
+        if trial_key in records_by_trial:
+            rec = records_by_trial[trial_key]
             print(
-                f"[{task_id}] resumed (already completed: passed={rec.passed} "
+                f"[{label}] resumed (already completed: passed={rec.passed} "
                 f"reward={rec.reward:.2f})"
             )
             continue
 
-        result = executor(task_id, budget_guard)
+        result = (
+            executor(task_id, budget_guard, trial_idx=trial_idx, trial_seed=trial_seed)
+            if pass_trial_kwargs
+            else executor(task_id, budget_guard)
+        )
+        normalized_payload = dict(result.trace_payload)
+        normalized_payload["task_id"] = task_id
+        normalized_payload["trial_idx"] = trial_idx
+        normalized_payload["trial_seed"] = trial_seed
         record = result.record
-        if record.task_id != task_id:
-            record = trace_payload_to_record({**result.trace_payload, "task_id": task_id})
-        records_by_id[task_id] = record
+        if (
+            record.task_id != task_id
+            or record.trial_idx != trial_idx
+            or record.trial_seed != trial_seed
+        ):
+            record = replace(
+                record,
+                task_id=task_id,
+                trial_idx=trial_idx,
+                trial_seed=trial_seed,
+            )
+        records_by_trial[trial_key] = record
 
-        write_task_trace(run_dir, task_id, result.trace_payload)
+        write_task_trace(
+            run_dir,
+            task_id,
+            normalized_payload,
+            trial_idx=trial_idx if multi_trial else None,
+        )
         manifest = _build_manifest(
             repo_root=repo_root,
             run_config=run_config,
@@ -713,20 +813,20 @@ def _run_eval_batch(
             run_id=resolved_run_id,
             created_at_utc=created_at_utc,
             task_ids=task_ids,
-            records_by_id=records_by_id,
+            records_by_trial=records_by_trial,
             budget_guard=budget_guard,
         )
         write_manifest(run_dir, manifest)
 
         print(
-            f"[{task_id}] passed={record.passed} reward={record.reward:.2f} "
+            f"[{label}] passed={record.passed} reward={record.reward:.2f} "
             f"turns={record.agent_turns} tools={len(record.tool_calls)} "
             f"tokens={record.total_tokens} cost=${record.estimated_cost_usd:.6f}"
             + (f" error={record.error}" if record.error else "")
         )
         if record.max_turn_prompt_tokens >= 100_000:
             print(
-                f"WARNING: [{task_id}] single-turn prompt_tokens={record.max_turn_prompt_tokens} "
+                f"WARNING: [{label}] single-turn prompt_tokens={record.max_turn_prompt_tokens} "
                 "crossed 100,000 (long-context pricing tier)."
             )
 
@@ -741,7 +841,7 @@ def _run_eval_batch(
         run_id=resolved_run_id,
         created_at_utc=created_at_utc,
         task_ids=task_ids,
-        records_by_id=records_by_id,
+        records_by_trial=records_by_trial,
         budget_guard=budget_guard,
     )
     write_manifest(run_dir, final_manifest)
@@ -894,25 +994,49 @@ def main() -> int:
         default=None,
         help="Optional override for tau2 Orchestrator max_steps (default from config or 200).",
     )
+    parser.add_argument(
+        "--confirm-frozen-held-out-eval",
+        action="store_true",
+        help="Explicit opt-in required alongside allow_held_out_eval=true to run split='held_out'.",
+    )
     args = parser.parse_args()
 
     repo_root = _resolve_repo_root()
     bootstrap_runtime_env(repo_root)
 
-    run_config = load_run_config(args.config)
+    run_config = load_run_config(
+        args.config,
+        confirm_frozen_held_out_eval=args.confirm_frozen_held_out_eval,
+    )
     if args.orchestrator_max_steps is not None:
         if args.orchestrator_max_steps <= 0:
             raise ValueError(
                 f"--orchestrator-max-steps must be positive, got {args.orchestrator_max_steps}"
             )
         run_config = replace(run_config, orchestrator_max_steps=args.orchestrator_max_steps)
+
+    allow_held_out = bool(
+        args.confirm_frozen_held_out_eval
+        and run_config.allow_held_out_eval
+        and run_config.split == PROTECTED_SPLIT
+    )
+    if allow_held_out and not _is_agent_core_clean(repo_root):
+        raise RuntimeError(
+            "Refusing frozen held-out eval because src/agent_core/ has uncommitted modifications."
+        )
+
     split_manifest = load_task_splits(run_config.splits_file)
-    split_task_ids = select_task_ids(split_manifest, run_config.split)
+    split_task_ids = select_task_ids(
+        split_manifest,
+        run_config.split,
+        allow_held_out=allow_held_out,
+    )
     requested_ids = args.task_ids.split(",") if args.task_ids else None
     task_ids = select_execution_task_ids(
         split_task_ids,
         requested_ids,
         split_manifest=split_manifest,
+        allow_held_out=allow_held_out,
     )
     user_llm_args_override = _parse_user_llm_args_flag(args.user_llm_args)
 

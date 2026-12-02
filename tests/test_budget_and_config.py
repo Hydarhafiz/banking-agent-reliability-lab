@@ -437,3 +437,67 @@ def test_committed_m28_h2_and_h3_configs_match_m26_h1_controls() -> None:
         assert loaded.seed == 42
         assert loaded.max_turns == 40
         assert loaded.orchestrator_max_steps == 200
+
+
+def test_committed_m3_held_out_configs_require_explicit_unlock_and_preserve_parity(
+    tmp_path: Path,
+) -> None:
+    h0_dev_path = Path("configs/m26_dev_h0_haiku_baseline.json")
+    h2_dev_path = Path("configs/m28_dev_h2_dense.json")
+    h0_m3_path = Path("configs/m3_held_out_h0_baseline.json")
+    h2_m3_path = Path("configs/m3_held_out_h2_dense_guarded.json")
+
+    for m3_path in (h0_m3_path, h2_m3_path):
+        with pytest.raises(HeldOutFirewallError):
+            load_run_config(m3_path)
+
+    dev_raw = json.loads(h0_dev_path.read_text(encoding="utf-8"))
+    no_opt_in_held_out = dict(dev_raw, split="held_out")
+    no_opt_in_path = tmp_path / "held_out_no_opt_in.json"
+    no_opt_in_path.write_text(json.dumps(no_opt_in_held_out), encoding="utf-8")
+    with pytest.raises(HeldOutFirewallError):
+        load_run_config(no_opt_in_path, confirm_frozen_held_out_eval=True)
+
+    bad_dev_opt_in = dict(dev_raw, allow_held_out_eval=True)
+    bad_dev_path = tmp_path / "dev_with_opt_in.json"
+    bad_dev_path.write_text(json.dumps(bad_dev_opt_in), encoding="utf-8")
+    with pytest.raises(ValueError, match="only permitted when split='held_out'"):
+        load_run_config(bad_dev_path, confirm_frozen_held_out_eval=True)
+
+    pairs = [
+        (h0_dev_path, h0_m3_path, "bm25"),
+        (h2_dev_path, h2_m3_path, "qwen_embeddings"),
+    ]
+    for dev_path, m3_path, expected_retrieval in pairs:
+        dev_raw = json.loads(dev_path.read_text(encoding="utf-8"))
+        m3_raw = json.loads(m3_path.read_text(encoding="utf-8"))
+        assert m3_raw["split"] == "held_out"
+        assert m3_raw["allow_held_out_eval"] is True
+        assert m3_raw["num_trials"] == 4
+        assert m3_raw["seed"] == 42
+        assert m3_raw["budget"]["max_run_cost_usd"] == "5.00"
+        assert m3_raw["budget"]["project_cost_ceiling_usd"] == "20.00"
+
+        normalized = copy.deepcopy(m3_raw)
+        normalized["split"] = dev_raw["split"]
+        normalized.pop("allow_held_out_eval")
+        normalized["num_trials"] = dev_raw["num_trials"]
+        normalized["budget"]["max_run_cost_usd"] = dev_raw["budget"]["max_run_cost_usd"]
+        assert normalized == dev_raw
+
+        dev_cfg = load_run_config(dev_path)
+        m3_cfg = load_run_config(m3_path, confirm_frozen_held_out_eval=True)
+        assert m3_cfg.split == "held_out"
+        assert m3_cfg.allow_held_out_eval is True
+        assert m3_cfg.retrieval_config == expected_retrieval
+        assert m3_cfg.num_trials == 4
+        assert m3_cfg.seed == 42
+        assert m3_cfg.budget.max_run_cost_usd == Decimal("5.00")
+        assert m3_cfg.agent_llm == dev_cfg.agent_llm
+        assert m3_cfg.agent_temperature is None
+        assert m3_cfg.agent_llm_args == dev_cfg.agent_llm_args
+        assert m3_cfg.user_llm == dev_cfg.user_llm
+        assert m3_cfg.user_llm_args == dev_cfg.user_llm_args
+        assert m3_cfg.max_turns == dev_cfg.max_turns == 40
+        assert m3_cfg.orchestrator_max_steps == dev_cfg.orchestrator_max_steps == 200
+        assert m3_cfg.agent_features == dev_cfg.agent_features

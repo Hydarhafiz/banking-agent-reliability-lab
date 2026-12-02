@@ -15,8 +15,12 @@ from eval_harness.diagnostics import (
     analyze_run_dir,
     analyze_task_trace,
     compare_bm25_and_oracle,
+    compare_multi_trial_runs,
+    compute_pass_hat_k,
     compute_percentile,
+    compute_wilson_ci_95,
     extract_kb_retrieved_doc_ids,
+    summary_to_dict,
 )
 from eval_harness.manifest import (
     RunManifest,
@@ -1040,3 +1044,480 @@ def test_ensure_qwen_embeddings_cache_batches_writes_and_hits_cache(
     assert second.cache_hit is True
     assert second.num_documents == 5
     assert len(embed_calls) == 3
+
+
+def test_runner_cli_enforces_held_out_firewall_and_unlocks_with_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    from eval_harness import runner
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_harness.runner",
+            "--config",
+            "configs/m3_held_out_h0_baseline.json",
+            "--check-models-only",
+        ],
+    )
+    with pytest.raises(HeldOutFirewallError):
+        runner.main()
+
+    def _fake_check_models(slugs: list[str]) -> dict[str, ModelInfo]:
+        return {
+            slug: ModelInfo(
+                slug=slug,
+                openrouter_id=slug.removeprefix("openrouter/"),
+                available=True,
+                supports_tools=True,
+                prompt_price_per_1m=Decimal("0.10"),
+                completion_price_per_1m=Decimal("0.50"),
+            )
+            for slug in slugs
+        }
+
+    monkeypatch.setattr(runner, "check_openrouter_models", _fake_check_models)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_harness.runner",
+            "--config",
+            "configs/m3_held_out_h0_baseline.json",
+            "--confirm-frozen-held-out-eval",
+            "--check-models-only",
+        ],
+    )
+    assert runner.main() == 0
+
+
+def test_multi_trial_runner_deterministic_seeds_and_trial_level_resumability(
+    tmp_path: Path,
+) -> None:
+    cfg = load_run_config(
+        Path("configs/m3_held_out_h2_dense_guarded.json"),
+        confirm_frozen_held_out_eval=True,
+    )
+    model_infos = {
+        cfg.agent_llm: ModelInfo(
+            slug=cfg.agent_llm,
+            openrouter_id="anthropic/claude-haiku-5.5",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.10"),
+            completion_price_per_1m=Decimal("0.50"),
+        ),
+        cfg.user_llm: ModelInfo(
+            slug=cfg.user_llm,
+            openrouter_id="openai/gpt-4.1-mini",
+            available=True,
+            supports_tools=True,
+            prompt_price_per_1m=Decimal("0.40"),
+            completion_price_per_1m=Decimal("1.60"),
+        ),
+    }
+
+    calls_1: list[tuple[str, int, int | None]] = []
+
+    def _exec_pass_1(
+        task_id: str,
+        guard: BudgetGuard,
+        *,
+        trial_idx: int = 0,
+        trial_seed: int | None = None,
+    ) -> TaskExecutionResult:
+        calls_1.append((task_id, trial_idx, trial_seed))
+        if (task_id, trial_idx) == ("task_010", 2):
+            trace_err = _make_trace(
+                task_id,
+                passed=False,
+                latency_ms=25.0,
+                tool_calls=[],
+                messages=[],
+                error="RateLimitError: 429",
+                agent_prompt=0,
+                agent_completion=0,
+                user_prompt=0,
+                user_completion=0,
+                agent_cost="0",
+                user_cost="0",
+            )
+            return TaskExecutionResult(
+                record=TaskTraceRecord(
+                    task_id=task_id,
+                    passed=False,
+                    reward=0.0,
+                    reward_breakdown={},
+                    termination_reason="error",
+                    agent_turns=0,
+                    stopped_reason=None,
+                    tool_calls=[],
+                    latency_ms=25.0,
+                    agent_prompt_tokens=0,
+                    agent_completion_tokens=0,
+                    user_prompt_tokens=0,
+                    user_completion_tokens=0,
+                    total_tokens=0,
+                    estimated_cost_usd=0.0,
+                    error="RateLimitError: 429",
+                    trial_idx=trial_idx,
+                    trial_seed=trial_seed,
+                ),
+                trace_payload=trace_err,
+            )
+
+        guard.record_usage("agent", 100, 20, Decimal("0.001000"))
+        guard.record_usage("user", 50, 10, Decimal("0.000500"))
+        passed = trial_idx % 2 == 0
+        trace = _make_trace(
+            task_id,
+            passed=passed,
+            latency_ms=100.0 + trial_idx * 10.0,
+            tool_calls=[],
+            messages=[],
+            agent_prompt=100,
+            agent_completion=20,
+            user_prompt=50,
+            user_completion=10,
+            agent_cost="0.001000",
+            user_cost="0.000500",
+        )
+        return TaskExecutionResult(
+            record=TaskTraceRecord(
+                task_id=task_id,
+                passed=passed,
+                reward=1.0 if passed else 0.0,
+                reward_breakdown={"DB": 1.0 if passed else 0.0},
+                termination_reason="TerminationReason.USER_STOP",
+                agent_turns=3,
+                stopped_reason=None,
+                tool_calls=[],
+                latency_ms=100.0 + trial_idx * 10.0,
+                agent_prompt_tokens=100,
+                agent_completion_tokens=20,
+                user_prompt_tokens=50,
+                user_completion_tokens=10,
+                total_tokens=180,
+                estimated_cost_usd=0.0015,
+                actual_billed_cost_usd=0.0015,
+                uncached_estimated_cost_usd=0.0020,
+                trial_idx=trial_idx,
+                trial_seed=trial_seed,
+            ),
+            trace_payload=trace,
+        )
+
+    run_dir, m1 = _run_eval_batch(
+        repo_root=Path("."),
+        run_config=cfg,
+        task_ids=["task_007", "task_010"],
+        model_infos=model_infos,
+        output_dir=tmp_path,
+        run_id="m3_multi_trial_resume",
+        task_executor=_exec_pass_1,
+    )
+    assert len(calls_1) == 8
+    assert sorted({seed for _, _, seed in calls_1}) == [42, 43, 44, 45]
+    assert m1.tasks_scheduled == 8
+    assert m1.tasks_completed == 8
+    assert m1.agent_core_git_sha not in ("", "unknown")
+    assert not m1.agent_core_git_sha.endswith("-dirty")
+    assert (run_dir / "traces" / "task_007__trial_0.json").is_file()
+    assert (run_dir / "traces" / "task_010__trial_2.json").is_file()
+
+    # Simulate an interrupted trial by deleting task_007__trial_3.json before resuming.
+    (run_dir / "traces" / "task_007__trial_3.json").unlink()
+
+    calls_2: list[tuple[str, int, int | None]] = []
+
+    def _exec_pass_2(
+        task_id: str,
+        guard: BudgetGuard,
+        *,
+        trial_idx: int = 0,
+        trial_seed: int | None = None,
+    ) -> TaskExecutionResult:
+        calls_2.append((task_id, trial_idx, trial_seed))
+        guard.record_usage("agent", 100, 20, Decimal("0.001000"))
+        guard.record_usage("user", 50, 10, Decimal("0.000500"))
+        trace = _make_trace(
+            task_id,
+            passed=True,
+            latency_ms=120.0,
+            tool_calls=[],
+            messages=[],
+            agent_prompt=100,
+            agent_completion=20,
+            user_prompt=50,
+            user_completion=10,
+            agent_cost="0.001000",
+            user_cost="0.000500",
+        )
+        return TaskExecutionResult(
+            record=TaskTraceRecord(
+                task_id=task_id,
+                passed=True,
+                reward=1.0,
+                reward_breakdown={"DB": 1.0},
+                termination_reason="TerminationReason.USER_STOP",
+                agent_turns=3,
+                stopped_reason=None,
+                tool_calls=[],
+                latency_ms=120.0,
+                agent_prompt_tokens=100,
+                agent_completion_tokens=20,
+                user_prompt_tokens=50,
+                user_completion_tokens=10,
+                total_tokens=180,
+                estimated_cost_usd=0.0015,
+                actual_billed_cost_usd=0.0015,
+                uncached_estimated_cost_usd=0.0020,
+                trial_idx=trial_idx,
+                trial_seed=trial_seed,
+            ),
+            trace_payload=trace,
+        )
+
+    resumed_dir, m2 = _run_eval_batch(
+        repo_root=Path("."),
+        run_config=cfg,
+        task_ids=["task_007", "task_010"],
+        model_infos=model_infos,
+        output_dir=tmp_path,
+        resume_dir=run_dir,
+        task_executor=_exec_pass_2,
+    )
+    assert resumed_dir == run_dir
+    assert calls_2 == [("task_010", 2, 44), ("task_007", 3, 45)]
+    assert m2.tasks_scheduled == 8
+    assert m2.tasks_completed == 8
+    assert m2.total_estimated_cost_usd == pytest.approx(8 * 0.0015)
+
+
+def test_diagnostics_multi_trial_pass_hat_k_wilson_action_completion_and_economics(
+    tmp_path: Path,
+) -> None:
+    assert compute_pass_hat_k(4, 0, 1) == 0.0
+    assert compute_pass_hat_k(4, 2, 1) == pytest.approx(0.5)
+    assert compute_pass_hat_k(4, 2, 2) == pytest.approx(1 / 6)
+    assert compute_pass_hat_k(4, 3, 3) == pytest.approx(0.25)
+    assert compute_pass_hat_k(4, 4, 4) == 1.0
+
+    assert compute_wilson_ci_95(0, 30) == (0.0, 11.35)
+    assert compute_wilson_ci_95(60, 120) == (41.19, 58.81)
+
+    tasks_dir = tmp_path / "tasks"
+    tasks_dir.mkdir()
+    task_specs = {
+        "task_007": ("DB", ["d1", "d2"], 2),
+        "task_010": ("ACTION", ["d3"], 4),
+        "task_015": ("DB", ["d4"], 2),
+    }
+    for tid, (basis, docs, act_count) in task_specs.items():
+        (tasks_dir / f"{tid}.json").write_text(
+            json.dumps(
+                {
+                    "id": tid,
+                    "required_documents": docs,
+                    "evaluation_criteria": {
+                        "reward_basis": [basis],
+                        "actions": [{"name": f"a_{i}"} for i in range(act_count)],
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def _write_multi_trial_run(
+        name: str,
+        outcomes_by_task: dict[str, list[bool]],
+        *,
+        action_matches_by_task: dict[str, list[tuple[int, int]]],
+        guard_triggers_first_trial: list[dict[str, Any]] | None = None,
+    ) -> Path:
+        run_dir = tmp_path / name
+        task_ids = list(outcomes_by_task.keys())
+        num_trials = 4
+        write_manifest(
+            run_dir,
+            RunManifest(
+                schema_version="1.0",
+                run_id=name,
+                created_at_utc="2026-12-02T00:00:00Z",
+                git_commit="abc",
+                tau2_version="1.0.1",
+                tau2_commit="def",
+                domain="banking_knowledge",
+                retrieval_config="qwen_embeddings",
+                split="held_out",
+                seed=42,
+                num_trials=num_trials,
+                agent_llm="openrouter/anthropic/claude-haiku-5.5",
+                user_llm="openrouter/openai/gpt-4.1-mini",
+                max_turns=40,
+                max_run_cost_usd=5.0,
+                project_cost_ceiling_usd=20.0,
+                task_ids=task_ids,
+                tasks_completed=len(task_ids) * num_trials,
+                tasks_passed=sum(1 for vals in outcomes_by_task.values() for v in vals if v),
+                total_tokens=12000,
+                total_estimated_cost_usd=0.06,
+                budget_exceeded=False,
+                results=[],
+                tasks_scheduled=len(task_ids) * num_trials,
+                agent_core_git_sha="deadbeef",
+            ),
+        )
+        for tid in task_ids:
+            basis, docs, _ = task_specs[tid]
+            for trial_idx in range(num_trials):
+                ok = outcomes_by_task[tid][trial_idx]
+                matched, total = action_matches_by_task[tid][trial_idx]
+                trace = _make_trace(
+                    tid,
+                    passed=ok,
+                    latency_ms=1000.0 + trial_idx * 500.0,
+                    tool_calls=[
+                        {
+                            "id": f"k_{tid}_{trial_idx}",
+                            "name": "KB_search",
+                            "arguments": {"query": "x"},
+                        }
+                    ],
+                    messages=[
+                        {
+                            "id": f"k_{tid}_{trial_idx}",
+                            "role": "tool",
+                            "content": f"1. Doc\n   ID: {docs[0]}\n   Score: 1.0\n   Content: ok",
+                        }
+                    ],
+                    reward_basis=basis,
+                    agent_cost="0.004000",
+                    user_cost="0.001000",
+                )
+                trace["trial_idx"] = trial_idx
+                trace["trial_seed"] = 42 + trial_idx
+                trace["actual_billed_cost_usd"] = 0.005
+                trace["uncached_estimated_cost_usd"] = 0.010
+                trace["max_turn_prompt_tokens"] = (
+                    110_000 if (tid == "task_015" and trial_idx == 0) else 5000
+                )
+                trace["long_context_turns_over_100k"] = (
+                    2 if (tid == "task_015" and trial_idx == 0) else 0
+                )
+                trace["reward_info"] = {
+                    "reward": 1.0 if ok else 0.0,
+                    "reward_basis": [basis],
+                    "action_checks": [{"action_match": idx < matched} for idx in range(total)],
+                }
+                if guard_triggers_first_trial and tid == "task_007" and trial_idx == 0:
+                    trace["guard_triggers"] = guard_triggers_first_trial
+                write_task_trace(run_dir, tid, trace, trial_idx=trial_idx)
+        return run_dir
+
+    # H0: task_007 passes 2/4, task_010 passes 0/4, task_015 passes 0/4 -> 2/12 passed
+    h0_dir = _write_multi_trial_run(
+        "h0_run",
+        {
+            "task_007": [True, False, True, False],
+            "task_010": [False, False, False, False],
+            "task_015": [False, False, False, False],
+        },
+        action_matches_by_task={
+            "task_007": [(2, 2), (1, 2), (2, 2), (1, 2)],
+            "task_010": [(2, 4), (1, 4), (0, 4), (1, 4)],
+            "task_015": [(0, 2), (0, 2), (1, 2), (0, 2)],
+        },
+    )
+    # H2: task_007 passes 4/4, task_010 passes 2/4, task_015 passes 0/4 -> 6/12 passed
+    h2_dir = _write_multi_trial_run(
+        "h2_run",
+        {
+            "task_007": [True, True, True, True],
+            "task_010": [True, False, True, False],
+            "task_015": [False, False, False, False],
+        },
+        action_matches_by_task={
+            "task_007": [(2, 2), (2, 2), (2, 2), (2, 2)],
+            "task_010": [(4, 4), (2, 4), (4, 4), (2, 4)],
+            "task_015": [(1, 2), (1, 2), (1, 2), (0, 2)],
+        },
+        guard_triggers_first_trial=[
+            {
+                "turn": 2,
+                "guard_type": "direct_unknown_tool",
+                "tool_name": "foo_1234",
+                "detail": "foo_1234",
+                "recovered": True,
+            },
+            {
+                "turn": 4,
+                "guard_type": "ungrounded_timestamp",
+                "tool_name": "log_verification",
+                "detail": "time_verified=PLACEHOLDER",
+                "recovered": False,
+            },
+        ],
+    )
+
+    with pytest.raises(HeldOutFirewallError):
+        analyze_run_dir(h2_dir, tasks_dir=tasks_dir)
+
+    h0_summary = analyze_run_dir(
+        h0_dir,
+        tasks_dir=tasks_dir,
+        confirm_frozen_held_out_eval=True,
+    )
+    h2_summary = analyze_run_dir(
+        h2_dir,
+        tasks_dir=tasks_dir,
+        confirm_frozen_held_out_eval=True,
+    )
+
+    # H2 pass^k: task_007 (4/4 -> 1,1,1,1), task_010 (2/4 -> 0.5, 1/6, 0, 0), task_015 (0/4 -> 0)
+    assert h2_summary.pass_hat_1_raw == "6/12"
+    assert h2_summary.pass_hat_4_raw == "1/3"
+    assert h2_summary.at_least_1_passed_raw == "2/3"
+    assert h2_summary.at_least_1_passed_pct == pytest.approx(66.67)
+    assert h2_summary.pass_hat_k_pct[1] == pytest.approx(50.0)
+    assert h2_summary.pass_hat_k_pct[2] == pytest.approx(round(((1.0 + 1 / 6) / 3.0) * 100.0, 2))
+    assert h2_summary.pass_hat_k_pct[3] == pytest.approx(round((1.0 / 3.0) * 100.0, 2))
+    assert h2_summary.pass_hat_k_pct[4] == pytest.approx(33.33)
+    assert h2_summary.pass_hat_1_wilson_95_pct == compute_wilson_ci_95(6, 12)
+    assert h2_summary.pass_hat_4_wilson_95_pct == compute_wilson_ci_95(1, 3)
+
+    assert h2_summary.reward_basis_breakdown["DB"].simulations_total == 8
+    assert h2_summary.reward_basis_breakdown["DB"].simulations_passed == 4
+    assert h2_summary.reward_basis_breakdown["ACTION"].simulations_total == 4
+    assert h2_summary.reward_basis_breakdown["ACTION"].simulations_passed == 2
+
+    # Action completion rates for H2: [1,1,1,1, 1,0.5,1,0.5, 0.5,0.5,0.5,0] ->
+    # sorted: [0, 0.5*5, 1.0*6], mean=8.5/12=0.7083, median=(0.5+1.0)/2=0.75
+    assert h2_summary.mean_action_completion_rate == pytest.approx(0.7083)
+    assert h2_summary.median_action_completion_rate == pytest.approx(0.75)
+    assert "NOT a pass score" in h2_summary.action_completion_note
+
+    # Guardrail metrics, long-context, and economics
+    assert h2_summary.guard_triggers_total == 2
+    assert h2_summary.guard_triggers_recovered == 1
+    assert h2_summary.guard_recovery_rate_pct == pytest.approx(50.0)
+    assert len(h2_summary.guard_unrecovered_details) == 1
+    assert h2_summary.simulations_over_100k_context == 1
+    assert h2_summary.long_context_turns_over_100k == 2
+    assert h2_summary.total_actual_billed_cost_usd == Decimal("0.060")
+    assert h2_summary.mean_billed_cost_per_simulation_usd == Decimal("0.005")
+    assert h2_summary.cost_per_successful_simulation_usd == Decimal("0.010")
+    assert h2_summary.agent_core_git_sha == "deadbeef"
+
+    serialized = summary_to_dict(h2_summary)
+    assert serialized["cost_per_successful_simulation_usd"] == "0.010000"
+    assert serialized["mean_billed_cost_per_simulation_usd"] == "0.005000"
+
+    comparison = compare_multi_trial_runs(h0_summary, h2_summary)
+    assert comparison.candidate_more_passes == ("task_007", "task_010")
+    assert comparison.tied_zero_passes == ("task_015",)
+    assert comparison.candidate_fewer_passes == ()
+    assert comparison.tied_passing == ()

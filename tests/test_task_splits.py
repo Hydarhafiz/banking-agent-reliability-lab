@@ -66,6 +66,10 @@ def test_held_out_firewall_blocks_execution_and_unknown_splits() -> None:
     assert len(select_task_ids(manifest, "dev")) == 20
     assert len(select_task_ids(manifest, "smoke")) == 5
 
+    unlocked = select_task_ids(manifest, "held_out", allow_held_out=True)
+    assert len(unlocked) == 30
+    assert set(unlocked).isdisjoint(set(select_task_ids(manifest, "dev")))
+
 
 def test_split_manifest_roundtrip_and_committed_splits_file(tmp_path: Path) -> None:
     manifest = build_deterministic_splits(_make_synthetic_metadata(60), seed=42)

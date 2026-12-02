@@ -213,13 +213,19 @@ def load_task_splits(path: Path) -> TaskSplitManifest:
     )
 
 
-def select_task_ids(manifest: TaskSplitManifest, split_name: str) -> list[str]:
+def select_task_ids(
+    manifest: TaskSplitManifest,
+    split_name: str,
+    *,
+    allow_held_out: bool = False,
+) -> list[str]:
     """Return task IDs for an executable split, enforcing the held-out firewall."""
     if split_name == PROTECTED_SPLIT:
-        raise HeldOutFirewallError(
-            "Access to 'held_out' split is forbidden by the Dev/Held-Out firewall."
-        )
-    if split_name not in EXECUTABLE_SPLITS:
+        if not allow_held_out:
+            raise HeldOutFirewallError(
+                "Access to 'held_out' split is forbidden by the Dev/Held-Out firewall."
+            )
+    elif split_name not in EXECUTABLE_SPLITS:
         raise ValueError(
             f"Unknown or non-executable split {split_name!r}. Allowed: {sorted(EXECUTABLE_SPLITS)}"
         )
