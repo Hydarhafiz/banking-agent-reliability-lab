@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-2.8`
 
 **Title:** Haiku Retrieval Ceiling & OpenRouter Dense/Hybrid Retrieval Check (`dev` Split)  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -60,8 +60,9 @@
 
 ### `M2.8-4`: Milestone 2.8 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
+- **Outcome:** Reconciled `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.8 results (`Oracle` `7/20` [`35.0%`], `H2 qwen_embeddings` `2/20` [`10.0%`, `62.23%` macro recall, `0` `≥100k` turns, `$0.453232` LLM + `$0.002237` embed cache], `H3 qwen_embeddings_grep` `1/20` [`5.0%`, `54.04%` macro recall, `$0.532163`], total M2.8 spend `$1.259389`, and M3 freeze recommendation `H2` vs. `H0`), purged `.sdd/active/milestone-2.8/`, confirmed zero changes to `src/agent_core/`, and confirmed `ruff format --check src tests`, `ruff check src tests`, and `38/38` offline `pytest` pass.
 - **Scope:** Reconcile `docs/core/{milestone,roadmap,architecture}.md` and `README.md` with verified M2.8 results, purge `.sdd/active/milestone-2.8/`, confirm zero changes to `src/agent_core/`, and confirm `ruff format --check src tests`, `ruff check src tests`, and `pytest -v` pass.
 - **Acceptance Criteria:** `M2.8-4-01` (canonical docs reconciled, ephemeral state purged, quality gates green).
 - **Durable Evidence:** Updated `docs/core/{milestone,roadmap,architecture}.md`, `README.md`.

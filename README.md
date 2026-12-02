@@ -35,6 +35,11 @@ flowchart LR
 - **M2.7 Single-Variable Reasoning Effort Check (`H1 medium` vs. `H1 low`, `bm25`, `max_turns=40`, `orchestrator_max_steps=200`):**
   - **`H1 (medium)`:** `3 / 20` (`15.0%`) `pass^1` (tying `H0 (low)` with `0 / 4` multi-step near-miss closures), `66.99%` macro recall, `1 / 20` max-turn hits (`task_088`), `0 / 0` direct/un-unlocked tool errors (`13` triggers, `12` recovered, `0` false blocks), `23,382,207` tokens, `93.15%` cache hit rate, `5` tasks (`53` turns) `≥100k` long-context warnings, `$1.083536` actual billed cost (`2.08×` `H1 (low)`'s `$0.521636`). Confirmed freezing `reasoning_effort="low"` (`H1` + `H0`) for M3.
   - See [docs/m27_reasoning_effort_check.md](docs/m27_reasoning_effort_check.md) for the `H0 (low)` vs. `H1 (low)` vs. `H1 (medium)` table, per-task flip breakdown, and M3 freeze rationale.
+- **M2.8 Haiku Retrieval Ceiling & OpenRouter Dense/Hybrid Retrieval Check (`reasoning_effort="low"`, `max_turns=40`, `orchestrator_max_steps=200`):**
+  - **`Oracle (golden_retrieval, diagnostic)`:** **`7 / 20` (`35.0%`)** `pass^1` (`5` pure retrieval-blocked tasks vs. `H1 bm25`, `$0.271757` billed), clearing the `>= 6 / 20` GO gate for dense retrieval testing.
+  - **`H2 (qwen_embeddings, guarded)`:** `2 / 20` (`10.0%`) `pass^1`, **`62.23%`** macro recall (`+13.55 pp` over `H1`), `0 / 20` max-turn hits, `20 / 20` guard recoveries (`0` false blocks), **`0`** `≥100k` long-context warnings, and **`$0.453232`** actual billed LLM cost (`-13.1%` vs. `H1`; plus `$0.002237` one-time 698-doc OpenRouter embedding cache).
+  - **`H3 (qwen_embeddings_grep, guarded)`:** `1 / 20` (`5.0%`) `pass^1`, `54.04%` macro recall, `2` tasks (`12` turns) `≥100k` warnings, `$0.532163` billed. Recommended freezing **`H2` (`qwen_embeddings`)** head-to-head against `H0` (`bm25` control) for M3 (`held_out` × `4` trials).
+  - See [docs/m28_retrieval_hypothesis_report.md](docs/m28_retrieval_hypothesis_report.md) for the Oracle 2×2 matrix, 5-arm comparison table, per-task flip breakdown, and M3 budget projection (`~$6.11`).
 
 ## Quickstart
 
@@ -78,3 +83,4 @@ uv run python -m eval_harness.diagnostics \
 - [docs/m25_refinement_report.md](docs/m25_refinement_report.md) — M2.5 40-turn calibration (`B0_40`), `B5` refinement evaluation, and M3 freeze recommendation.
 - [docs/m26_haiku_upgrade_report.md](docs/m26_haiku_upgrade_report.md) — M2.6 `Claude Haiku 5.5` upgrade, caching/thinking calibration, `ungrounded_timestamp_guard`, and `H0` vs. `H1` `dev` comparison.
 - [docs/m27_reasoning_effort_check.md](docs/m27_reasoning_effort_check.md) — M2.7 single-variable reasoning-effort check (`H1 low` vs. `H1 medium`) and M3 `low` freeze decision.
+- [docs/m28_retrieval_hypothesis_report.md](docs/m28_retrieval_hypothesis_report.md) — M2.8 Haiku `golden_retrieval` ceiling check, `qwen_embeddings` (`H2`) vs. `qwen_embeddings_grep` (`H3`) `dev` evaluation, and M3 `H2` freeze recommendation.
