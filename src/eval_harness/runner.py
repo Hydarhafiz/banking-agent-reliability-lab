@@ -748,6 +748,108 @@ def _run_eval_batch(
     return run_dir, final_manifest
 
 
+@dataclass(frozen=True)
+class EmbeddingCacheWarmSummary:
+    """Result of checking or populating the disk-backed tau2 embedding cache."""
+
+    cache_hit: bool
+    num_documents: int
+    cache_dir: str
+    batches: int = 0
+    prompt_tokens: int = 0
+    cost_usd: Decimal = Decimal("0")
+
+
+def ensure_qwen_embeddings_cache(
+    *,
+    batch_size: int = 32,
+    inter_batch_delay_s: float = 0.5,
+    max_retries: int = 6,
+) -> EmbeddingCacheWarmSummary:
+    """Pre-warm tau2's data/.embeddings_cache in bounded batches to avoid OpenRouter 429s."""
+    import numpy as np
+    from openai import APIConnectionError, APIError, RateLimitError
+    from tau2.domains.banking_knowledge.environment import get_knowledge_base
+    from tau2.domains.banking_knowledge.retrieval import get_or_create_docs
+    from tau2.knowledge.embedders import OpenRouterEmbedder
+    from tau2.knowledge.embeddings_cache import get_embeddings_cache
+
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be positive, got {batch_size}")
+
+    documents = get_or_create_docs(get_knowledge_base())
+    docs_for_cache = [{"id": doc["id"], "text": doc["text"]} for doc in documents]
+    doc_ids = [doc["id"] for doc in documents]
+    embedder_params = {"model": "qwen3-embedding-8b"}
+
+    cache = get_embeddings_cache()
+    cached = cache.get(docs_for_cache, "openrouter", embedder_params)
+    if cached is not None:
+        return EmbeddingCacheWarmSummary(
+            cache_hit=True,
+            num_documents=len(docs_for_cache),
+            cache_dir=str(cache.cache_dir),
+        )
+
+    embedder = OpenRouterEmbedder(model="qwen3-embedding-8b", query_instruction="")
+    all_batches: list[np.ndarray] = []
+    total_tokens = 0
+    total_cost = Decimal("0")
+    num_batches = 0
+
+    for start in range(0, len(docs_for_cache), batch_size):
+        batch_texts = [doc["text"] for doc in docs_for_cache[start : start + batch_size]]
+        last_exc: Exception | None = None
+        response = None
+        for attempt in range(max_retries):
+            try:
+                response = embedder.client.embeddings.create(
+                    input=batch_texts,
+                    model=embedder.model_api_string,
+                    encoding_format=embedder.encoding_format,
+                )
+                break
+            except (RateLimitError, APIError, APIConnectionError) as exc:
+                last_exc = exc
+                wait_s = max(6.0, float(2**attempt) * 2.0)
+                print(
+                    f"[embeddings] batch {num_batches + 1} hit {type(exc).__name__}; "
+                    f"retrying in {wait_s:.1f}s..."
+                )
+                time.sleep(wait_s)
+
+        if response is None:
+            raise RuntimeError(
+                f"Batched OpenRouter embedding failed after {max_retries} attempts: {last_exc}"
+            )
+
+        batch_vecs = np.array([item.embedding for item in response.data])
+        all_batches.append(batch_vecs)
+        num_batches += 1
+
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            total_tokens += int(getattr(usage, "prompt_tokens", 0) or 0)
+            usage_dump = usage.model_dump() if hasattr(usage, "model_dump") else {}
+            raw_cost = usage_dump.get("cost")
+            if raw_cost is not None:
+                total_cost += Decimal(str(raw_cost))
+
+        if inter_batch_delay_s > 0 and start + batch_size < len(docs_for_cache):
+            time.sleep(inter_batch_delay_s)
+
+    embeddings = np.vstack(all_batches)
+    cache.put(docs_for_cache, "openrouter", embeddings, doc_ids, embedder_params)
+    return EmbeddingCacheWarmSummary(
+        cache_hit=False,
+        num_documents=len(docs_for_cache),
+        cache_dir=str(cache.cache_dir),
+        batches=num_batches,
+        prompt_tokens=total_tokens,
+        cost_usd=total_cost,
+    )
+
+
 def _parse_user_llm_args_flag(raw: str | None) -> dict[str, Any] | None:
     if not raw:
         return None
@@ -852,6 +954,21 @@ def main() -> int:
             "Copy .env.example to .env and set OPENROUTER_API_KEY before running live evals."
         )
         return 2
+
+    if run_config.retrieval_config in {"qwen_embeddings", "qwen_embeddings_grep"}:
+        cache_summary = ensure_qwen_embeddings_cache()
+        if cache_summary.cache_hit:
+            print(
+                f"[embeddings] cache hit ({cache_summary.num_documents} docs) "
+                f"under {cache_summary.cache_dir}"
+            )
+        else:
+            print(
+                f"[embeddings] cached {cache_summary.num_documents} docs under "
+                f"{cache_summary.cache_dir} (batches={cache_summary.batches}, "
+                f"prompt_tokens={cache_summary.prompt_tokens}, "
+                f"cost_usd=${cache_summary.cost_usd:.6f})"
+            )
 
     run_dir, manifest = _run_eval_batch(
         repo_root=repo_root,

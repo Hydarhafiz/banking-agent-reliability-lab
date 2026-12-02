@@ -400,3 +400,40 @@ def test_committed_m28_oracle_config_and_qwen_embeddings_validation(tmp_path: Pa
         bad_path.write_text(json.dumps(bad_raw), encoding="utf-8")
         with pytest.raises(ValueError, match="Unsupported retrieval_config"):
             load_run_config(bad_path)
+
+
+def test_committed_m28_h2_and_h3_configs_match_m26_h1_controls() -> None:
+    h1_low_path = Path("configs/m26_dev_h1_haiku_b5plus.json")
+    h1_low_raw = json.loads(h1_low_path.read_text(encoding="utf-8"))
+    h1_low = load_run_config(h1_low_path)
+
+    expected = [
+        (Path("configs/m28_dev_h2_dense.json"), "qwen_embeddings"),
+        (Path("configs/m28_dev_h3_dense_grep.json"), "qwen_embeddings_grep"),
+    ]
+    for cfg_path, retrieval_name in expected:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert raw["retrieval_config"] == retrieval_name
+        assert raw["role"] == "candidate_eval"
+        assert raw["budget"]["max_run_cost_usd"] == "2.00"
+
+        normalized = copy.deepcopy(raw)
+        normalized["retrieval_config"] = h1_low_raw["retrieval_config"]
+        normalized["budget"]["max_run_cost_usd"] = h1_low_raw["budget"]["max_run_cost_usd"]
+        assert normalized == h1_low_raw
+
+        loaded = load_run_config(cfg_path)
+        assert loaded.retrieval_config == retrieval_name
+        assert loaded.role == "candidate_eval"
+        assert loaded.budget.max_run_cost_usd == Decimal("2.00")
+        assert loaded.agent_features == h1_low.agent_features
+        assert loaded.agent_llm == h1_low.agent_llm
+        assert loaded.agent_temperature is None
+        assert loaded.agent_llm_args == h1_low.agent_llm_args
+        assert loaded.user_llm == h1_low.user_llm
+        assert loaded.user_llm_args == h1_low.user_llm_args
+        assert loaded.split == "dev"
+        assert loaded.num_trials == 1
+        assert loaded.seed == 42
+        assert loaded.max_turns == 40
+        assert loaded.orchestrator_max_steps == 200

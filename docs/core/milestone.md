@@ -49,8 +49,9 @@
 
 ### `M2.8-3`: Step 2 (Gate-Conditional) Dense/Hybrid Runs (`H2`, `H3`) & Retrieval Report
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
+- **Outcome:** Added `configs/m28_dev_h2_dense.json` (`qwen_embeddings`) and `configs/m28_dev_h3_dense_grep.json` (`qwen_embeddings_grep`) with parity tests in `tests/test_budget_and_config.py`; added batched disk-cache pre-warming (`ensure_qwen_embeddings_cache` in `src/eval_harness/runner.py` + unit test in `tests/test_diagnostics_and_runner.py`, keeping `src/agent_core/` and upstream `tau2-bench` untouched) to avoid OpenRouter 429 limits when indexing all `698` KB docs (`21.84 MB` cached under `data/.embeddings_cache/`, `22` batches, `178,550` tokens, `$0.002237`); executed `H2` (`2/20` [`10.0%`], `62.23%` macro recall, `0` `≥100k` warnings, `20/20` guard recoveries, `$0.453232` LLM) and `H3` (`1/20` [`5.0%`], `54.04%` macro recall, `2` tasks / `12` turns `≥100k`, `17/17` guard recoveries, `$0.532163` LLM); saved sanitized sample manifests and published `docs/m28_retrieval_hypothesis_report.md` recommending `H2` (`qwen_embeddings`) vs. `H0` (`bm25`) for M3 (`~$6.11` projected).
 - **Scope:**
   - **If Step 1 passes the GO Gate (`>= 6/20`):** add `configs/m28_dev_h2_dense.json` (`qwen_embeddings`) and `configs/m28_dev_h3_dense_grep.json` (`qwen_embeddings_grep`) with offline parity tests, execute both on the `20` `dev` tasks (logging `data/.embeddings_cache` creation), save sanitized sample manifests in `artifacts/samples/`, and publish `docs/m28_retrieval_hypothesis_report.md` with full side-by-side metrics (`H0`, `H1`, `H2`, `H3`, `Oracle`), per-task flip table, and M3 freeze recommendation.
   - **If Step 1 triggers the STOP Gate (`<= 5/20`):** skip `H2` and `H3` live runs and configs, and publish `docs/m28_retrieval_hypothesis_report.md` documenting the Step 1 Oracle verdict, 2×2 matrix, root-cause findings, and M3 recommendation.

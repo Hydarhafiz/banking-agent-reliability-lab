@@ -979,3 +979,64 @@ def test_diagnostics_extracts_dense_and_grep_doc_recall_and_runner_task_isolatio
     assert env_calls[0]["task"] is None
     assert env_calls[1]["retrieval_variant"] == "golden_retrieval"
     assert env_calls[1]["task"] is not None
+
+
+def test_ensure_qwen_embeddings_cache_batches_writes_and_hits_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from tau2.knowledge.embeddings_cache import EmbeddingsCache
+
+    from eval_harness.runner import ensure_qwen_embeddings_cache
+
+    fake_docs = [
+        {"id": f"doc_{i}", "text": f"Document body {i}", "title": f"Title {i}"} for i in range(5)
+    ]
+    fake_cache = EmbeddingsCache(cache_dir=str(tmp_path / ".embeddings_cache"))
+    embed_calls: list[list[str]] = []
+    init_kwargs: list[dict[str, Any]] = []
+
+    class _FakeEmbeddingsClient:
+        def create(self, *, input: list[str], model: str, encoding_format: str) -> Any:
+            embed_calls.append(list(input))
+            return SimpleNamespace(
+                data=[SimpleNamespace(embedding=[float(len(t)), 1.0]) for t in input],
+                usage=SimpleNamespace(
+                    prompt_tokens=len(input) * 10,
+                    model_dump=lambda: {"prompt_tokens": len(input) * 10, "cost": 0.0001},
+                ),
+            )
+
+    class _FakeOpenRouterEmbedder:
+        def __init__(self, **kwargs: Any) -> None:
+            init_kwargs.append(kwargs)
+            self.model_api_string = "qwen/qwen3-embedding-8b"
+            self.encoding_format = "float"
+            self.client = SimpleNamespace(embeddings=_FakeEmbeddingsClient())
+
+    monkeypatch.setattr(
+        "tau2.domains.banking_knowledge.environment.get_knowledge_base",
+        lambda: object(),
+    )
+    monkeypatch.setattr(
+        "tau2.domains.banking_knowledge.retrieval.get_or_create_docs",
+        lambda kb: fake_docs,
+    )
+    monkeypatch.setattr("tau2.knowledge.embeddings_cache.get_embeddings_cache", lambda: fake_cache)
+    monkeypatch.setattr("tau2.knowledge.embedders.OpenRouterEmbedder", _FakeOpenRouterEmbedder)
+
+    first = ensure_qwen_embeddings_cache(batch_size=2, inter_batch_delay_s=0.0)
+    assert first.cache_hit is False
+    assert first.num_documents == 5
+    assert first.batches == 3
+    assert first.prompt_tokens == 50
+    assert first.cost_usd == Decimal("0.0003")
+    assert init_kwargs == [{"model": "qwen3-embedding-8b", "query_instruction": ""}]
+    assert [len(b) for b in embed_calls] == [2, 2, 1]
+
+    second = ensure_qwen_embeddings_cache(batch_size=2, inter_batch_delay_s=0.0)
+    assert second.cache_hit is True
+    assert second.num_documents == 5
+    assert len(embed_calls) == 3
