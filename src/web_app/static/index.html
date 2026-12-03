@@ -328,6 +328,66 @@
             Methodology progression: M1 Qwen Baseline achieved 5 percent pass rate on 20 dev tasks; M2 and M2.5 pruned B1 prompt bloat and kept Python-only protocol and loop-cap guardrails; M2.6 and M2.7 upgraded to Claude Haiku 5.5 with 92 percent prompt caching and rejected medium reasoning effort after 2.08x cost yielded zero near-miss gains; M2.8 ran a 0.27 dollar Oracle retrieval diagnostic reaching 35 percent to green-light dense Qwen embeddings; M3 froze agent_core and ran 240 unseen held-out evaluations comparing H0 and H2.
           </p>
         </figure>
+
+        <details class="decision-log-collapse">
+          <summary>View Detailed Milestone Configs &amp; Decision Log (M1 → M3)</summary>
+          <div class="table-wrap decision-log-table-wrap">
+            <table class="comparison-table decision-log-table">
+              <thead>
+                <tr>
+                  <th scope="col">Milestone</th>
+                  <th scope="col">Exact Config Tested</th>
+                  <th scope="col">Key Result</th>
+                  <th scope="col">Why We Moved On</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>M1</strong><br><span class="th-sub">Baseline &amp; Oracle</span></td>
+                  <td><code>qwen3.7-flash</code> + <code>bm25</code> vs. <code>golden_retrieval</code> (<code>20 dev</code>)</td>
+                  <td><code>5%</code> baseline / <code>20%</code> oracle ceiling</td>
+                  <td>Proved both weak model ceiling and search/tool bottlenecks; calibrated <code>gpt-4.1-mini</code> user sim (<code>-48%</code> to <code>-75%</code> latency).</td>
+                </tr>
+                <tr>
+                  <td><strong>M2</strong><br><span class="th-sub">Isolated Ablations B1–B4</span></td>
+                  <td>Tested prompt+tool guards (<code>B1</code>), search-loop cap (<code>B2</code>), <code>bm25_grep</code> (<code>B3</code>), and combined (<code>B4</code>) one at a time</td>
+                  <td><code>B1</code> prompt regressed <code>task_034</code> (<code>0%</code>), <code>B2</code> hit <code>15%</code> (<code>-20%</code> tokens), <code>B4</code> hit cap-retry friction on <code>task_073</code></td>
+                  <td>Pruned bossy prompt rules and <code>bm25_grep</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>M2.5</strong><br><span class="th-sub">Turn Calibration &amp; B5</span></td>
+                  <td>Raised <code>max_turns</code> <code>20 → 40</code> (<code>orchestrator_max_steps=200</code>), Python-only tool guards + backoff search cap</td>
+                  <td><code>max_turns</code> hits dropped <code>13/20 → 1/20</code>, <code>0/0</code> tool errors, <code>-17.1%</code> cost, but <code>qwen</code> stayed at <code>5%</code></td>
+                  <td>Guessed timestamps (<code>11/20</code>) and model reasoning ceiling blocked further gains.</td>
+                </tr>
+                <tr>
+                  <td><strong>M2.6</strong><br><span class="th-sub">Haiku 5.5 + Caching + Timestamp Guard</span></td>
+                  <td>Upgraded to <code>claude-haiku-5.5</code> (<code>low</code>), added OpenRouter Anthropic <code>cache_control</code> (<code>92%</code> cache hit rate) + <code>ungrounded_timestamp_guard</code></td>
+                  <td>Lifted <code>pass^1</code> to <code>10%–15%</code>, halved p50 latency, <code>22/22</code> guardrail recoveries (<code>0</code> false blocks)</td>
+                  <td>Verified model + caching + timestamp hygiene; next isolated reasoning effort.</td>
+                </tr>
+                <tr>
+                  <td><strong>M2.7</strong><br><span class="th-sub">Single-Variable Reasoning Check</span></td>
+                  <td>Changed ONLY <code>reasoning_effort</code> <code>"low" → "medium"</code></td>
+                  <td><code>2.08×</code> cost (<code>$0.52 → $1.08</code>), <code>4.8×</code> more <code>≥100k</code> turns, closed <code>0/4</code> near-miss tasks</td>
+                  <td>Rejected <code>medium</code> and locked <code>"low"</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>M2.8</strong><br><span class="th-sub">Retrieval Oracle Gate &amp; Dense Upgrade</span></td>
+                  <td><code>$0.27</code> <code>golden_retrieval</code> check → tested <code>qwen_embeddings</code> (<code>H2</code>) vs. <code>qwen_embeddings_grep</code> (<code>H3</code>)</td>
+                  <td>Oracle hit <code>7/20</code> (<code>35%</code>, clearing <code>≥30%</code> GO gate); <code>H2</code> hit <code>62.2%</code> recall, <code>0</code> <code>≥100k</code> turns, lowest cost (<code>$0.453</code>)</td>
+                  <td>Selected <code>H2</code> dense retrieval and pruned <code>H3</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>M3</strong><br><span class="th-sub">Frozen Held-Out Eval</span></td>
+                  <td>Froze <code>src/agent_core/</code>, ran <code>H0</code> vs. <code>H2</code> on <code>30 held_out × 4 trials</code> (<code>240</code> runs)</td>
+                  <td><code>H2</code> lifted <code>pass^1</code> <code>+40%</code> rel. (<code>12.5% → 17.5%</code>), doubled <code>pass^4</code>, <code>126/126</code> recoveries (<code>0</code> false blocks), <code>-48.1%</code> cost per solved ticket</td>
+                  <td>Held-out validation complete; packaged frozen core into web replays &amp; live sandbox.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
       </article>
 
       <!-- 04 VERIFIED HELD-OUT RESULTS & HONEST LIMITATIONS -->
@@ -498,11 +558,14 @@
       <div class="replay-detail" id="replay-detail" hidden>
         <div class="what-happened-banner">
           <div class="wh-copy">
+            <h3 id="detail-title">Scenario Title</h3>
+            <p class="customer-goal-line" id="detail-goal-wrap">
+              <strong>Customer Goal:</strong> <span id="detail-customer-goal"></span>
+            </p>
             <div class="wh-label-row">
               <span class="tag-pill" id="detail-tag">Tag</span>
               <span class="wh-eyebrow">What Happened?</span>
             </div>
-            <h3 id="detail-title">Scenario Title</h3>
             <p id="detail-summary"></p>
           </div>
           <div class="replay-toolbar">

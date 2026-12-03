@@ -63,6 +63,7 @@ class CuratedScenarioSpec:
     trial_idx: int
     tag: str
     title: str
+    customer_goal: str
     summary: str
     h0_passes_of_4: int
     h2_passes_of_4: int
@@ -74,7 +75,12 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_015",
         trial_idx=0,
         tag="Retrieval Win",
-        title="Semantic Search Finds the Missing Referral Policy",
+        title="Referral Link Check — Semantic Search Finds the Right Rule",
+        customer_goal=(
+            "Customer asks for a referral link from an outdated mailed card promo; the agent "
+            "must check active referral policies, explain which offers are valid, and issue "
+            "the correct referral link tool."
+        ),
         summary=(
             "Keyword search missed the Platinum Rewards referral rule in all 4 baseline runs "
             "(0/4). Upgraded semantic search located 100% of required policy documents and solved "
@@ -88,7 +94,12 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_089",
         trial_idx=2,
         tag="Guardrail Recovery",
-        title="Safety Checks Catch Fabricated Time & Locked Tools",
+        title="Multi-Step Debit Dispute — Safety Checks Catch Bad Time & Locked Tools",
+        customer_goal=(
+            "Customer needs identity verification and multi-step debit account actions; the agent "
+            "must check the real clock before logging verification and unlock restricted backend "
+            "tools before calling them."
+        ),
         summary=(
             "Standard AI failed all 4 runs (0/4) on this multi-step debit card case. Upgraded AI "
             "blocked a guessed verification timestamp and two un-unlocked tool calls, guided "
@@ -102,7 +113,12 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_064",
         trial_idx=2,
         tag="Loop Breaker",
-        title="Search-Loop Cap Stops Runaway Retries & Cuts Cost 85%",
+        title="Complex Policy Lookup — Loop Cap Stops Costly Retries",
+        customer_goal=(
+            "Customer raises a multi-policy banking request that causes unguarded search loops; "
+            "the agent must stop repeating searches and switch to account inspection tools to "
+            "finish the workflow."
+        ),
         summary=(
             "Standard AI spiraled into repeated policy searches and spent $0.1811 while still "
             "failing. Upgraded AI triggered consecutive_search_cap to break the loop, complete "
@@ -116,7 +132,12 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_080",
         trial_idx=1,
         tag="Honest Trade-Off",
-        title="Turn Limit Reached on Complex Multi-Card Case",
+        title="Multi-Card Workflow — Honest Trade-Off at Turn Limit",
+        customer_goal=(
+            "Customer needs a long multi-card review requiring many chained actions; shows how "
+            "H2 recovers all safety checks and completes more steps (52.9% -> 79.4%) yet still "
+            "hits the 40-turn cap."
+        ),
         summary=(
             "Transparent failure case: Upgraded AI caught and fixed 5 tool-protocol mistakes, "
             "but checking multiple credit cards still hit the 40-turn limit before finishing."
@@ -129,7 +150,12 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_007",
         trial_idx=2,
         tag="Honest Trade-Off",
-        title="Card Recommendation Variance Without Guardrail Triggers",
+        title="Credit Card Recommendation — Honest Variance Without Guardrails",
+        customer_goal=(
+            "Customer asks for a credit card recommendation; shows a case where zero guardrails "
+            "triggered and outcome shifted due to retrieval ranking and simulator phrasing "
+            "variance."
+        ),
         summary=(
             "Transparent regression case: zero safety guardrails fired in either version, yet "
             "search ranking differences caused Upgraded AI to recommend a different card "
@@ -357,6 +383,7 @@ def export_demo_traces(
             "trial_idx": spec.trial_idx,
             "tag": spec.tag,
             "title": spec.title,
+            "customer_goal": spec.customer_goal,
             "summary": spec.summary,
             "aggregate_task_record": {
                 "h0_passes_of_4": spec.h0_passes_of_4,
@@ -381,6 +408,7 @@ def export_demo_traces(
                 "file": scenario_filename,
                 "tag": spec.tag,
                 "title": spec.title,
+                "customer_goal": spec.customer_goal,
                 "summary": spec.summary,
                 "h0_passes_of_4": spec.h0_passes_of_4,
                 "h2_passes_of_4": spec.h2_passes_of_4,

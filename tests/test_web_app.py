@@ -86,6 +86,8 @@ def test_public_html_health_and_replay_endpoints_work_without_secrets() -> None:
     assert "Explore Side-by-Side Replays" in root.text
     assert "System and Guardrail Architecture Diagram" in root.text
     assert "Experiment Methodology Flowchart (M1 to M3)" in root.text
+    assert "View Detailed Milestone Configs &amp; Decision Log (M1 → M3)" in root.text
+    assert "Customer Goal:" in root.text
     assert "Limitations &amp; Trade-Offs" in root.text
     assert "Recruiter Glossary" in root.text
     assert "not</strong> an official full-benchmark leaderboard score" in root.text
@@ -119,6 +121,7 @@ def test_public_html_health_and_replay_endpoints_work_without_secrets() -> None:
     assert replays.status_code == 200
     manifest = replays.json()
     assert len(manifest["scenarios"]) == 5
+    assert all(sc.get("customer_goal") for sc in manifest["scenarios"])
 
     detail = client.get("/api/replays/task_089")
     assert detail.status_code == 200

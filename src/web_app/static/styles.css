@@ -465,6 +465,29 @@ code {
   max-width: 74ch;
 }
 
+.decision-log-collapse {
+  margin-top: 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+}
+
+.decision-log-collapse summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--accent);
+}
+
+.decision-log-table-wrap {
+  margin-top: 0.85rem;
+}
+
+.decision-log-table {
+  font-size: 0.85rem;
+}
+
 /* Technical Stack Grouped Lists */
 .stack-grid {
   display: grid;
@@ -730,8 +753,15 @@ code {
 }
 
 .what-happened-banner h3 {
-  margin: 0.15rem 0 0.25rem;
+  margin: 0 0 0.35rem;
   font-size: 1.08rem;
+}
+
+.what-happened-banner .customer-goal-line {
+  margin: 0 0 0.55rem;
+  color: var(--text);
+  font-size: 0.92rem;
+  max-width: 72ch;
 }
 
 .what-happened-banner p {

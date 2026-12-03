@@ -406,10 +406,26 @@
     if (!detail) return;
     document.getElementById("replay-detail").hidden = false;
 
+    const manifestScenario = (
+      (state.manifest && state.manifest.scenarios) ||
+      []
+    ).find((s) => s.scenario_id === detail.scenario_id);
+
     const tagEl = document.getElementById("detail-tag");
     tagEl.className = tagClass(detail.tag);
     tagEl.textContent = detail.tag + " · " + detail.task_id + " (Trial " + detail.trial_idx + ")";
-    document.getElementById("detail-title").textContent = detail.title;
+    document.getElementById("detail-title").textContent =
+      (manifestScenario && manifestScenario.title) || detail.title;
+
+    const goalText =
+      detail.customer_goal || (manifestScenario && manifestScenario.customer_goal) || "";
+    const goalWrap = document.getElementById("detail-goal-wrap");
+    const goalSpan = document.getElementById("detail-customer-goal");
+    if (goalWrap && goalSpan) {
+      goalSpan.textContent = goalText;
+      goalWrap.hidden = !goalText;
+    }
+
     document.getElementById("detail-summary").textContent = detail.summary;
 
     const h0 = detail.arms.h0;

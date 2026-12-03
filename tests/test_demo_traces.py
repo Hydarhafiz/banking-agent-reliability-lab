@@ -31,6 +31,7 @@ def test_demo_traces_manifest_and_kpis_present() -> None:
     assert len(scenarios) == 5
     ids = [s["scenario_id"] for s in scenarios]
     assert ids == ["task_015", "task_089", "task_064", "task_080", "task_007"]
+    assert all(isinstance(s.get("customer_goal"), str) and s["customer_goal"] for s in scenarios)
 
 
 def test_demo_trace_files_have_paired_arms_and_no_leaked_paths_or_secrets() -> None:
