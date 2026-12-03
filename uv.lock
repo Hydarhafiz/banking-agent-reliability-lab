@@ -120,11 +120,12 @@ name = "banking-agent-reliability-lab"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "litellm" },
     { name = "pydantic" },
     { name = "python-dotenv" },
-    { name = "tau2", extra = ["knowledge"] },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -132,14 +133,18 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+eval = [
+    { name = "tau2", extra = ["knowledge"] },
+]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "litellm", specifier = ">=1.50.0" },
     { name = "pydantic", specifier = ">=2.7.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
-    { name = "tau2", extras = ["knowledge"], git = "https://github.com/sierra-research/tau2-bench.git?tag=v1.0.1" },
+    { name = "uvicorn", specifier = ">=0.30.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -147,6 +152,7 @@ dev = [
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "ruff", specifier = ">=0.6.0" },
 ]
+eval = [{ name = "tau2", extras = ["knowledge"], git = "https://github.com/sierra-research/tau2-bench.git?tag=v1.0.1" }]
 
 [[package]]
 name = "cachebox"

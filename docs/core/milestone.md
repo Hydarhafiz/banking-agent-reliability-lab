@@ -34,9 +34,9 @@
 
 ### `M4-2`: FastAPI Backend, Passcode-Locked Live Sandbox & Built-In Web UI
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Modular FastAPI application (`src/web_app/`) serving a responsive single-page HTML/CSS/JS UI (`src/web_app/static/`), public `/health` + `/api/replays` endpoints ($0 API cost), and passcode-locked Live Sandbox endpoints backed by 2 resettable synthetic in-memory banking scenarios wired directly into frozen `BaselineBankingAgent` (`H2` Python-only guardrails ON).
+- **Outcome:** Split `tau2[knowledge]` into `eval` dependency group in `pyproject.toml`/`uv.lock` while keeping `uv sync` default groups complete; built modular `src/web_app/` (`config.py`, `security.py`, `replay_store.py`, `sandbox_env.py`, `sandbox_manager.py`, `main.py`) + responsive single-page HTML/CSS/JS UI (`src/web_app/static/`) with Public Trace Replay ($0 cost) and Passcode-Locked Live Sandbox reusing frozen `BaselineBankingAgent` (`H2` Python-only guardrails ON) with `hmac.compare_digest` auth, `503` disabled state, 20 req/hr IP rate limit, `max_turns=12`, `$0.10` session cost cap, and TTL cleanup; extended `tests/test_architecture_boundary.py` for `src/web_app/` and added offline `tests/test_web_app.py` (`50/50` `pytest` pass, `ruff` clean).
 - **Scope:**
   - Split `tau2[knowledge]` into `eval` dependency group in `pyproject.toml` (kept in `default-groups` for dev/CI, excluded via `--no-default-groups` in Docker) and declare `fastapi` + `uvicorn` in core `[project.dependencies]`; update `uv.lock` offline.
   - Build `src/web_app/` (`config.py`, `replay_store.py`, `security.py`, `sandbox_env.py`, `sandbox_manager.py`, `main.py`) implementing `GET /`, `GET /health`, `GET /api/replays`, `GET /api/replays/{scenario_id}`, `GET /api/sandbox/scenarios`, `POST /api/sandbox/sessions`, `POST /api/sandbox/sessions/{session_id}/messages`, and `POST /api/sandbox/sessions/{session_id}/reset`.

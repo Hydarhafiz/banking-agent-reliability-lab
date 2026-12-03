@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Banking Agent Reliability Lab — Trace Replay &amp; Sandbox</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-top">
+      <div class="brand-block">
+        <div class="brand-eyebrow">tau2-bench v1.0.1 · banking_knowledge · Frozen agent_core</div>
+        <h1>Banking Agent Reliability Lab</h1>
+        <p class="subtitle">
+          Controlled comparison of an unguarded BM25 baseline (<code>H0</code>) against dense retrieval and deterministic Python guardrails (<code>H2</code>) across 240 held-out banking support simulations.
+        </p>
+      </div>
+      <div class="header-actions">
+        <a
+          class="repo-link"
+          href="https://github.com/Hydarhafiz/banking-agent-reliability-lab"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub Repository ↗
+        </a>
+        <div class="mode-pill" id="health-pill">Checking runtime…</div>
+      </div>
+    </div>
+
+    <div class="container kpi-strip" id="kpi-strip">
+      <article class="kpi-card">
+        <div class="kpi-label">Rel. Pass^1 Lift</div>
+        <div class="kpi-value">+40%</div>
+        <div class="kpi-detail">12.50% → 17.50% (15/120 → 21/120)</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Guardrail Recoveries</div>
+        <div class="kpi-value">126/126</div>
+        <div class="kpi-detail">100% recovery · 0 false blocks</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Cost per Solved Ticket</div>
+        <div class="kpi-value">-48.1%</div>
+        <div class="kpi-detail">$0.3517 → $0.1824 USD billed</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Held-Out Evaluation Runs</div>
+        <div class="kpi-value">240</div>
+        <div class="kpi-detail">30 held-out tasks × 4 trials × 2 arms</div>
+      </article>
+    </div>
+
+    <div class="container">
+      <div class="disclaimer-bar" id="eval-disclaimer">
+        Evaluation Scope: Stratified 30-task <code>held_out</code> subset of <code>tau2-bench v1.0.1</code> (<code>banking_knowledge</code> domain, 97 total tasks). Controlled internal head-to-head comparison, not an official full-benchmark leaderboard score. Public Trace Replay runs at $0 API cost from static sanitized JSON bundles.
+      </div>
+    </div>
+
+    <nav class="container tab-nav" aria-label="Primary Views">
+      <button type="button" class="tab-btn active" id="tab-btn-replay" data-tab="replay">
+        Public Trace Replay ($0 API Cost)
+      </button>
+      <button type="button" class="tab-btn" id="tab-btn-sandbox" data-tab="sandbox">
+        Live Sandbox (Passcode-Locked)
+      </button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- TAB 1: PUBLIC TRACE REPLAY -->
+    <section id="tab-replay" class="tab-panel active">
+      <div class="section-head">
+        <div>
+          <h2>Curated Held-Out Trace Replay (<code>H0</code> vs. <code>H2</code>)</h2>
+          <p class="section-sub">
+            Select a held-out scenario below to inspect turn-by-turn tool protocol recovery, retrieval recall, and unit economics side-by-side.
+          </p>
+        </div>
+      </div>
+
+      <div class="scenario-grid" id="replay-scenario-list">
+        <div class="loading-box">Loading curated M3 scenarios…</div>
+      </div>
+
+      <div class="replay-detail" id="replay-detail" hidden>
+        <div class="replay-banner" id="replay-banner">
+          <div>
+            <span class="tag-pill" id="detail-tag">Tag</span>
+            <h3 id="detail-title">Scenario Title</h3>
+            <p id="detail-summary"></p>
+          </div>
+          <div class="scrubber-controls">
+            <button type="button" class="btn btn-secondary" id="btn-prev-turn">← Prev Turn</button>
+            <span class="scrubber-status" id="scrubber-status">All Turns</span>
+            <button type="button" class="btn btn-secondary" id="btn-next-turn">Next Turn →</button>
+            <button type="button" class="btn btn-primary" id="btn-show-all">Show All</button>
+          </div>
+        </div>
+
+        <div class="comparison-columns">
+          <div class="arm-column" id="arm-col-h0">
+            <div class="arm-header arm-h0">
+              <div>
+                <div class="arm-title">Baseline H0 — BM25, Unguarded</div>
+                <div class="arm-meta" id="h0-meta">bm25 · guardrails OFF</div>
+              </div>
+              <span class="outcome-badge" id="h0-badge">FAIL</span>
+            </div>
+            <div class="arm-metrics" id="h0-metrics"></div>
+            <div class="guard-summary-strip" id="h0-guards"></div>
+            <div class="trace-timeline" id="h0-timeline"></div>
+          </div>
+
+          <div class="arm-column" id="arm-col-h2">
+            <div class="arm-header arm-h2">
+              <div>
+                <div class="arm-title">Candidate H2 — Dense + Guardrails</div>
+                <div class="arm-meta" id="h2-meta">qwen_embeddings · Python guardrails ON</div>
+              </div>
+              <span class="outcome-badge" id="h2-badge">PASS</span>
+            </div>
+            <div class="arm-metrics" id="h2-metrics"></div>
+            <div class="guard-summary-strip" id="h2-guards"></div>
+            <div class="trace-timeline" id="h2-timeline"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE SANDBOX -->
+    <section id="tab-sandbox" class="tab-panel" hidden>
+      <div class="sandbox-notice" id="sandbox-notice">
+        <strong>Passcode-Protected Live Execution:</strong> Live Sandbox runs our frozen <code>src/agent_core/</code> agent (<code>H2</code> Python-only guardrails ON) over OpenRouter against resettable in-memory mock banking scenarios. Execution requires an operator passcode and enforces a 20 req/hr IP rate limit, 12-turn cap, and $0.10/session cost ceiling.
+      </div>
+
+      <div class="sandbox-disabled-banner" id="sandbox-disabled-banner" hidden></div>
+
+      <div class="sandbox-layout">
+        <div class="sandbox-main card">
+          <div class="sandbox-controls">
+            <div class="field-group">
+              <label for="sandbox-passcode">Operator Passcode</label>
+              <input
+                id="sandbox-passcode"
+                type="password"
+                autocomplete="off"
+                placeholder="Enter X-Sandbox-Passcode"
+              >
+            </div>
+            <div class="field-group">
+              <label for="sandbox-scenario">Synthetic Scenario</label>
+              <select id="sandbox-scenario"></select>
+            </div>
+            <div class="control-buttons">
+              <button type="button" class="btn btn-primary" id="btn-start-session">Start Session</button>
+              <button type="button" class="btn btn-secondary" id="btn-reset-session" disabled>Reset Session</button>
+            </div>
+          </div>
+
+          <div class="scenario-hint" id="sandbox-scenario-hint"></div>
+
+          <div class="chat-window" id="sandbox-chat-window">
+            <div class="empty-chat">
+              Enter your passcode and click <strong>Start Session</strong> to test frozen <code>agent_core</code> guardrails live.
+            </div>
+          </div>
+
+          <form class="chat-input-row" id="sandbox-chat-form">
+            <input
+              id="sandbox-message-input"
+              type="text"
+              placeholder="Ask about a Platinum Card fee waiver or crypto chargeback..."
+              disabled
+            >
+            <button type="button" class="btn btn-secondary" id="btn-fill-prompt" disabled>Use Sample Prompt</button>
+            <button type="submit" class="btn btn-primary" id="btn-send-message" disabled>Send</button>
+          </form>
+          <div class="sandbox-error" id="sandbox-error" hidden></div>
+        </div>
+
+        <aside class="sandbox-telemetry card">
+          <h3>Live Session Telemetry</h3>
+          <div class="telemetry-stats" id="telemetry-stats">
+            <div class="t-stat">
+              <span class="t-label">Turns</span>
+              <span class="t-val" id="tel-turns">0 / 12</span>
+            </div>
+            <div class="t-stat">
+              <span class="t-label">Session Spend</span>
+              <span class="t-val" id="tel-cost">$0.000000 / $0.10</span>
+            </div>
+            <div class="t-stat">
+              <span class="t-label">Status</span>
+              <span class="t-val" id="tel-status">Not started</span>
+            </div>
+          </div>
+
+          <div class="telemetry-section">
+            <h4>Mock Banking DB State</h4>
+            <div id="tel-db" class="telemetry-box">No active session.</div>
+          </div>
+
+          <div class="telemetry-section">
+            <h4>Guardrail Intercepts (H2)</h4>
+            <div id="tel-guards" class="telemetry-box">None triggered yet.</div>
+          </div>
+
+          <div class="telemetry-section">
+            <h4>Recent Tool Calls</h4>
+            <div id="tel-tools" class="telemetry-box">No tool calls yet.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
