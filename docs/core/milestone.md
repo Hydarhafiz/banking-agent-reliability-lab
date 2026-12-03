@@ -1,7 +1,7 @@
 # Active Milestone — `milestone-4`
 
 **Title:** FastAPI Public Trace Replay, Passcode-Locked Live Sandbox, CI & Hugging Face Spaces Docker Packaging  
-**Status:** `in_progress`  
+**Status:** `done`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
@@ -62,9 +62,9 @@
 
 ### `M4-4`: Milestone 4 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconcile `README.md` (plain-English overview, updated Mermaid diagram, web app + Docker quickstart, updated repo structure, HF Spaces placeholder link) and `docs/core/{architecture,roadmap,milestone}.md`; verify `src/agent_core/` remains untouched since M2.6 (`d5a87ac4`); purge `.sdd/active/milestone-4/`; confirm all quality gates pass.
+- **Outcome:** Reconciled `README.md`, `docs/core/architecture.md`, `docs/core/roadmap.md`, and `docs/core/milestone.md` with verified M4 behavior and updated GitHub-native Mermaid diagram; confirmed `src/agent_core/` tree SHA unchanged (`d5a87ac4123ca7dabf73c2069d636ea63145ff92`); purged `.sdd/active/milestone-4/`; verified `ruff format --check src tests`, `ruff check src tests`, and `52/52` offline `pytest -v` pass.
 - **Scope:** Update `README.md` and `docs/core/{architecture,roadmap,milestone}.md` per Documentation Clarity Standard; sweep tests/artifacts; create final documentation-release commit.
 - **Acceptance Criteria:** `M4-4-01` (canonical docs converged, ephemeral state purged, `ruff` and `pytest -v` green, `src/agent_core/` git tree SHA unchanged).
 - **Durable Evidence:** `README.md`, `docs/core/{architecture,roadmap,milestone}.md`.
