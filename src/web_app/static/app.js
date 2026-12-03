@@ -1,17 +1,23 @@
 (function () {
   "use strict";
 
+  const THEME_STORAGE_KEY = "bal_theme";
+
   const state = {
     activeTab: "overview",
     manifest: null,
     activeScenarioId: null,
     activeScenarioDetail: null,
     keyMomentsOnly: true,
-    scrubberStep: null, // null = show all in active mode
+    scrubberStep: null,
     sandboxScenarios: [],
     sandboxEnabled: false,
+    sandboxMaxTurns: 24,
+    sandboxMaxCostUsd: "0.25",
+    sandboxRateLimitPerHour: 20,
     sandboxSessionId: null,
     sandboxSuggestedPrompt: "",
+    sandboxProgressivePrompts: [],
   };
 
   function el(tag, className, textContent) {
@@ -26,6 +32,36 @@
   function clear(node) {
     while (node.firstChild) {
       node.removeChild(node.firstChild);
+    }
+  }
+
+  function getSavedTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "dark" || saved === "light") return saved;
+    } catch (_err) {
+      // Ignore storage access failures in restricted environments.
+    }
+    return "light";
+  }
+
+  function applyTheme(theme) {
+    const resolved = theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = resolved;
+    const toggle = document.getElementById("theme-toggle");
+    if (toggle) {
+      const isDark = resolved === "dark";
+      toggle.setAttribute("aria-pressed", String(isDark));
+      toggle.setAttribute(
+        "aria-label",
+        isDark ? "Switch to light theme" : "Switch to dark theme"
+      );
+      toggle.textContent = isDark ? "Light mode" : "Dark mode";
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, resolved);
+    } catch (_err) {
+      // Ignore storage access failures.
     }
   }
 
@@ -59,13 +95,6 @@
       const resp = await fetch("/api/replays");
       const manifest = await resp.json();
       state.manifest = manifest;
-      if (manifest.evaluation_scope && manifest.evaluation_scope.disclaimer) {
-        const note = document.getElementById("overview-scope-note");
-        if (note) {
-          note.textContent =
-            "Evaluated on a locked 30-task held-out banking subset (not an official full-benchmark leaderboard submission). Public Trace Replays run at $0 live API cost.";
-        }
-      }
       renderScenarioCards(manifest.scenarios || []);
       if (manifest.scenarios && manifest.scenarios.length > 0) {
         await selectReplayScenario(manifest.scenarios[0].scenario_id);
@@ -327,24 +356,35 @@
       }
 
       if (t.role === "tool") {
-        if (t.tool_summary) {
-          card.appendChild(el("div", "turn-body", t.tool_summary));
-        }
-        if (t.retrieved_doc_ids && t.retrieved_doc_ids.length > 0) {
+        const hasRetrievedDocs =
+          Array.isArray(t.retrieved_doc_ids) && t.retrieved_doc_ids.length > 0;
+        if (hasRetrievedDocs) {
+          card.appendChild(
+            el(
+              "div",
+              "turn-body",
+              "Searched banking policies → " +
+                t.retrieved_doc_ids.length +
+                " matching documents returned"
+            )
+          );
           const details = document.createElement("details");
           details.className = "doc-collapse";
-          const summary = el(
-            "summary",
-            "",
-            "Found " + t.retrieved_doc_ids.length + " policy document(s) — Show IDs"
+          details.appendChild(
+            el(
+              "summary",
+              "",
+              "Found " + t.retrieved_doc_ids.length + " policy document(s) — Show IDs"
+            )
           );
-          details.appendChild(summary);
           const docList = el("div", "tool-badge-list");
           t.retrieved_doc_ids.forEach((docId) => {
             docList.appendChild(el("span", "doc-badge", docId));
           });
           details.appendChild(docList);
           card.appendChild(details);
+        } else if (t.tool_summary) {
+          card.appendChild(el("div", "turn-body", t.tool_summary));
         }
         if (t.content && (!state.keyMomentsOnly || t.content.trim().startsWith("Error:"))) {
           const rawDetails = document.createElement("details");
@@ -406,11 +446,152 @@
     renderTimeline("h2-timeline", h2Entries, state.scrubberStep);
   }
 
+  /* Safe DOM-only Markdown renderer (zero innerHTML / zero XSS risk) */
+  function appendInlineMarkdown(parent, text) {
+    const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const token = match[0];
+      if (token.startsWith("**") && token.endsWith("**")) {
+        const strong = document.createElement("strong");
+        strong.textContent = token.slice(2, -2);
+        parent.appendChild(strong);
+      } else if (token.startsWith("`") && token.endsWith("`")) {
+        const code = document.createElement("code");
+        code.textContent = token.slice(1, -1);
+        parent.appendChild(code);
+      } else {
+        parent.appendChild(document.createTextNode(token));
+      }
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
+  function appendSafeMarkdown(container, rawText) {
+    const text = String(rawText || "").replace(/\r\n/g, "\n");
+    const lines = text.split("\n");
+    let currentList = null;
+    let paragraphLines = [];
+
+    function flushParagraph() {
+      if (paragraphLines.length === 0) return;
+      const p = document.createElement("p");
+      paragraphLines.forEach((line, idx) => {
+        if (idx > 0) p.appendChild(document.createElement("br"));
+        appendInlineMarkdown(p, line);
+      });
+      container.appendChild(p);
+      paragraphLines = [];
+    }
+
+    function flushList() {
+      if (currentList) {
+        container.appendChild(currentList);
+        currentList = null;
+      }
+    }
+
+    lines.forEach((rawLine) => {
+      const trimmed = rawLine.trim();
+      const bulletMatch = rawLine.match(/^\s*[-*]\s+(.*)$/);
+      if (bulletMatch) {
+        flushParagraph();
+        if (!currentList) currentList = document.createElement("ul");
+        const li = document.createElement("li");
+        appendInlineMarkdown(li, bulletMatch[1]);
+        currentList.appendChild(li);
+      } else if (trimmed === "") {
+        flushParagraph();
+        flushList();
+      } else {
+        flushList();
+        paragraphLines.push(rawLine);
+      }
+    });
+
+    flushParagraph();
+    flushList();
+  }
+
+  function resetTelemetryIdle() {
+    document.getElementById("tel-turns").textContent = "0 / " + state.sandboxMaxTurns;
+    document.getElementById("tel-cost").textContent =
+      "$0.000000 / $" + state.sandboxMaxCostUsd;
+    document.getElementById("tel-status").textContent = "Not started";
+
+    const dbBox = document.getElementById("tel-db");
+    clear(dbBox);
+    dbBox.appendChild(
+      el("div", "tel-empty", "Start a session to view customer & account status.")
+    );
+
+    const guardBox = document.getElementById("tel-guards");
+    clear(guardBox);
+    guardBox.appendChild(el("div", "tel-empty", "No safety intercepts triggered yet."));
+
+    const toolBox = document.getElementById("tel-tools");
+    clear(toolBox);
+    toolBox.appendChild(el("div", "tel-empty", "No tool calls executed yet."));
+
+    document.getElementById("tel-raw-json").textContent = "No active session.";
+  }
+
+  function renderProgressivePromptButtons(prompts, isSessionActive) {
+    const row = document.getElementById("sandbox-progressive-prompts");
+    clear(row);
+    if (!Array.isArray(prompts) || prompts.length === 0) {
+      row.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    row.appendChild(el("span", "progressive-label", "Guided Multi-Turn Prompts:"));
+    prompts.forEach((promptText, idx) => {
+      const btn = el("button", "prompt-step-btn", "Turn " + (idx + 1) + " Prompt");
+      btn.type = "button";
+      btn.disabled = !isSessionActive;
+      btn.title = promptText;
+      btn.addEventListener("click", () => {
+        const input = document.getElementById("sandbox-message-input");
+        input.value = promptText;
+        input.focus();
+      });
+      row.appendChild(btn);
+    });
+  }
+
   async function loadSandboxMetadata() {
     const resp = await fetch("/api/sandbox/scenarios");
     const data = await resp.json();
     state.sandboxEnabled = Boolean(data.sandbox_enabled);
     state.sandboxScenarios = data.scenarios || [];
+    state.sandboxMaxTurns = Number(data.max_turns || 24);
+    state.sandboxMaxCostUsd = String(data.max_session_cost_usd || "0.25");
+    state.sandboxRateLimitPerHour = Number(data.rate_limit_per_hour || 20);
+
+    const notice = document.getElementById("sandbox-notice");
+    if (notice) {
+      clear(notice);
+      const strong = el("strong", "", "Passcode-Protected Live Execution:");
+      notice.appendChild(strong);
+      notice.appendChild(
+        document.createTextNode(
+          " Runs the frozen src/agent_core/ agent (Upgraded H2 Python guardrails ON) over OpenRouter against resettable synthetic banking scenarios. Protected by a " +
+            state.sandboxRateLimitPerHour +
+            " req/hr IP rate limit, " +
+            state.sandboxMaxTurns +
+            "-turn cap, and $" +
+            state.sandboxMaxCostUsd +
+            "/session cost limit."
+        )
+      );
+    }
 
     const disabledBanner = document.getElementById("sandbox-disabled-banner");
     if (!state.sandboxEnabled) {
@@ -429,6 +610,7 @@
       select.appendChild(opt);
     });
     updateScenarioHint();
+    resetTelemetryIdle();
   }
 
   function updateScenarioHint() {
@@ -437,10 +619,35 @@
     const hint = document.getElementById("sandbox-scenario-hint");
     const expected = document.getElementById("sandbox-expected-outcome");
     if (sc) {
-      state.sandboxSuggestedPrompt = sc.suggested_prompt;
+      state.sandboxSuggestedPrompt = sc.suggested_prompt || "";
+      state.sandboxProgressivePrompts = sc.progressive_prompts || [];
       hint.textContent = sc.subtitle;
       expected.textContent = sc.policy_outcome;
+      renderProgressivePromptButtons(
+        state.sandboxProgressivePrompts,
+        Boolean(state.sandboxSessionId)
+      );
     }
+  }
+
+  function handleScenarioDropdownChange() {
+    // Prevent sending turns for a newly selected scenario into a prior session's mock DB.
+    state.sandboxSessionId = null;
+    setSandboxInteractive(false);
+    showSandboxError("");
+    updateScenarioHint();
+    resetTelemetryIdle();
+
+    const select = document.getElementById("sandbox-scenario");
+    const selected = state.sandboxScenarios.find((item) => item.scenario_id === select.value);
+    const scenarioName = selected ? selected.title : "selected scenario";
+    const chatWin = document.getElementById("sandbox-chat-window");
+    clear(chatWin);
+    const promptBox = el("div", "empty-chat");
+    promptBox.appendChild(document.createTextNode("Click "));
+    promptBox.appendChild(el("strong", "", "Start Session"));
+    promptBox.appendChild(document.createTextNode(" to begin " + scenarioName + "."));
+    chatWin.appendChild(promptBox);
   }
 
   function showSandboxError(msg) {
@@ -478,15 +685,34 @@
     (dbSummary.cards || []).forEach((c) => {
       const row = el("div", "tel-row");
       row.appendChild(el("span", "", c.card_name));
-      row.appendChild(
-        el(
-          "span",
-          "tel-pill " + (c.fee_waived ? "ok" : "neutral"),
-          c.fee_waived ? "Fee Waived: Yes" : "Fee Waived: No"
-        )
-      );
+      let label = c.fee_waived ? "Fee Waived: Yes" : "Status: " + (c.status || "active");
+      let pillClass = c.fee_waived || c.status === "locked" ? "ok" : "neutral";
+      if (c.replacement_ordered) {
+        label += " · Replaced";
+        pillClass = "ok";
+      }
+      row.appendChild(el("span", "tel-pill " + pillClass, label));
       box.appendChild(row);
     });
+
+    if (typeof dbSummary.disputes_count === "number" && dbSummary.disputes_count > 0) {
+      const dRow = el("div", "tel-row");
+      dRow.appendChild(el("span", "", "Unauthorized Disputes Filed"));
+      dRow.appendChild(el("span", "tel-pill ok", String(dbSummary.disputes_count)));
+      box.appendChild(dRow);
+    }
+
+    if (
+      typeof dbSummary.provisional_credits_total_usd === "number" &&
+      dbSummary.provisional_credits_total_usd > 0
+    ) {
+      const cRow = el("div", "tel-row");
+      cRow.appendChild(el("span", "", "Provisional Credit Applied"));
+      cRow.appendChild(
+        el("span", "tel-pill ok", "$" + dbSummary.provisional_credits_total_usd.toFixed(2))
+      );
+      box.appendChild(cRow);
+    }
 
     const escRow = el("div", "tel-row");
     escRow.appendChild(el("span", "", "Human Escalations Logged"));
@@ -576,7 +802,9 @@
       );
     } else {
       msgs.forEach((m) => {
-        chatWin.appendChild(el("div", "chat-msg " + m.role, m.content));
+        const bubble = el("div", "chat-msg " + m.role);
+        appendSafeMarkdown(bubble, m.content);
+        chatWin.appendChild(bubble);
       });
       chatWin.scrollTop = chatWin.scrollHeight;
     }
@@ -587,6 +815,7 @@
     document.getElementById("sandbox-message-input").disabled = !active;
     document.getElementById("btn-fill-prompt").disabled = !active;
     document.getElementById("btn-send-message").disabled = !active;
+    renderProgressivePromptButtons(state.sandboxProgressivePrompts, active);
   }
 
   async function startSandboxSession() {
@@ -608,6 +837,7 @@
     }
     state.sandboxSessionId = data.session_id;
     state.sandboxSuggestedPrompt = data.suggested_prompt || "";
+    state.sandboxProgressivePrompts = data.progressive_prompts || [];
     setSandboxInteractive(true);
     renderSandboxState(data);
   }
@@ -643,7 +873,7 @@
       input.value = "";
       renderSandboxState(data);
     } finally {
-      sendBtn.disabled = false;
+      sendBtn.disabled = !state.sandboxSessionId;
     }
   }
 
@@ -669,10 +899,19 @@
   }
 
   function wireEvents() {
+    const themeToggle = document.getElementById("theme-toggle");
+    if (themeToggle) {
+      themeToggle.addEventListener("click", () => {
+        const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+        applyTheme(current === "dark" ? "light" : "dark");
+      });
+    }
+
     document.getElementById("tab-btn-overview").addEventListener("click", () => switchTab("overview"));
     document.getElementById("tab-btn-replays").addEventListener("click", () => switchTab("replays"));
     document.getElementById("tab-btn-sandbox").addEventListener("click", () => switchTab("sandbox"));
     document.getElementById("btn-cta-replays").addEventListener("click", () => switchTab("replays"));
+    document.getElementById("btn-cta-sandbox").addEventListener("click", () => switchTab("sandbox"));
 
     document.getElementById("btn-mode-key").addEventListener("click", () => {
       state.keyMomentsOnly = true;
@@ -707,15 +946,20 @@
       renderScenarioDetail();
     });
 
-    document.getElementById("sandbox-scenario").addEventListener("change", updateScenarioHint);
+    document
+      .getElementById("sandbox-scenario")
+      .addEventListener("change", handleScenarioDropdownChange);
     document.getElementById("btn-start-session").addEventListener("click", startSandboxSession);
     document.getElementById("btn-reset-session").addEventListener("click", resetSandboxSession);
     document.getElementById("sandbox-chat-form").addEventListener("submit", sendSandboxMessage);
     document.getElementById("btn-fill-prompt").addEventListener("click", () => {
-      document.getElementById("sandbox-message-input").value = state.sandboxSuggestedPrompt;
+      const input = document.getElementById("sandbox-message-input");
+      input.value = state.sandboxSuggestedPrompt;
+      input.focus();
     });
   }
 
+  applyTheme(getSavedTheme());
   wireEvents();
   loadHealth();
   loadReplays();

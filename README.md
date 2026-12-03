@@ -44,7 +44,8 @@ flowchart LR
 | **M2.7** | `H1 (medium)` single-variable effort check | `dev` (`20`) | `3/20` (`15.0%`) | `66.99%` | `53` turns `≥100k` (`2.08×` cost → kept `low`) | `$1.083536` |
 | **M2.8** | `Oracle` (`golden_retrieval`) & `H2` (`qwen_embeddings`) | `dev` (`20`) | `7/20` (`35.0%`) / `2/20` (`10.0%`) | `N/A` / `62.23%` | `0` `≥100k` turns; `20/20` recovered | `$0.271757` / `$0.453232` |
 | **M3** | **Frozen `H0` vs. `H2` (`4` trials, `src/agent_core/` frozen)** | `held_out` (`120`/arm) | **`12.50%` → `17.50%`** | `65.73%` → **`68.29%`** | `26/5` → **`0/0`**; **`126/126` (`100%`)** | `$5.274780`\* → **`$3.829694`** |
-| **M4** | **FastAPI Trace Replay, Passcode Sandbox, CI & Docker** | Offline + Web | — | — | `5` curated replays; `$0.10` / `12t` cap; slim image | `$0.000000` |
+| **M4** | **FastAPI Trace Replay, Passcode Sandbox, CI & Docker** | Offline + Web | — | — | `5` curated replays; `$0.10` / `12t` initial cap; slim image | `$0.000000` |
+| **M4.5** | **Technical-Editorial UI, Diagrams, Glossary & Scenario C** | Offline + Web | — | — | Light/dark SVG case study; `3` scenarios; `$0.25` / `24t` cap | `$0.000000` |
 
 ## Quickstart
 
@@ -90,13 +91,13 @@ uv run python -m eval_harness.diagnostics \
 
 ## Project Structure
 - `src/agent_core/` — Frozen pure banking agent & modular Python guardrails (`d5a87ac4`).
-- `src/web_app/` — FastAPI backend, passcode-gated Live Sandbox (`max_turns=12`, `$0.10` cap, `20 req/hr`), and static HTML/CSS/JS UI.
+- `src/web_app/` — FastAPI backend, passcode-gated Live Sandbox (`max_turns=24`, `$0.25` cap, `20 req/hr`), and static light/dark technical-editorial HTML/CSS/JS UI.
 - `src/eval_harness/` — `tau2-bench` adapter, budget guard, split firewall, resumable runner, and diagnostics.
 - `data/demo_traces/` — Curated sanitized M3 `H0` vs. `H2` replay bundle (`manifest.json` + 5 paired scenarios).
 - `scripts/export_demo_traces.py` — Re-exports sanitized trace bundles from local M3 run artifacts.
 - `Dockerfile`, `.dockerignore`, `docker-compose.yml` — Non-root slim container packaging for port `7860`.
 - `.github/workflows/ci.yml` — GitHub Actions CI (`ruff format --check`, `ruff check`, `pytest -v`).
-- `tests/` — Offline `pytest` suite (`52` tests covering `agent_core`, `eval_harness`, `web_app`, trace bundle, packaging, and architecture boundaries).
+- `tests/` — Offline `pytest` suite (`53` tests covering `agent_core`, `eval_harness`, `web_app`, trace bundle, packaging, and architecture boundaries).
 
 ## Documentation
 - [docs/core/roadmap.md](docs/core/roadmap.md) — Program goals, architecture rules, and milestone status.

@@ -1,9 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Banking Agent Reliability Lab — Trace Replay &amp; Sandbox</title>
+  <title>Banking Agent Reliability Lab — Technical Case Study, Replays &amp; Sandbox</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("bal_theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -27,6 +37,15 @@
 
       <div class="topbar-actions">
         <span class="mode-pill" id="health-pill">Checking runtime…</span>
+        <button
+          type="button"
+          class="theme-toggle"
+          id="theme-toggle"
+          aria-pressed="false"
+          aria-label="Switch to dark theme"
+        >
+          Dark mode
+        </button>
         <a
           class="repo-link"
           href="https://github.com/Hydarhafiz/banking-agent-reliability-lab"
@@ -42,29 +61,37 @@
   <main class="container main-content">
     <!-- TAB 1: OVERVIEW (DEFAULT ACTIVE TAB) -->
     <section id="tab-overview" class="tab-panel active">
-      <div class="hero-card">
-        <div class="hero-eyebrow">Frozen Agent Core · 240 Unseen Test Simulations · $0 Replay Cost</div>
-        <h1>Banking AI Support Agent — Reliability &amp; Safety Lab</h1>
+      <header class="hero-block">
+        <div class="hero-eyebrow">Frozen Agent Core (d5a87ac4) · 240 Unseen Test Runs · $0 Replay Cost</div>
+        <h1>Banking AI Support Agent — Reliability &amp; Safety Case Study</h1>
         <p class="hero-subtitle">
-          Can an AI banking assistant search 698 policy documents and complete multi-step customer requests safely without guessing or wasting API budget?
+          Can a customer-support AI search 698 banking policy documents and execute multi-step account actions safely—without inventing timestamps, calling broken tools, or burning API budget?
         </p>
-      </div>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="btn-cta-replays">
+            Explore Side-by-Side Replays →
+          </button>
+          <button type="button" class="btn btn-secondary btn-lg" id="btn-cta-sandbox">
+            Open Live Sandbox
+          </button>
+        </div>
+      </header>
 
-      <div class="kpi-strip">
+      <div class="kpi-strip" aria-label="Headline Held-Out Outcomes">
         <article class="kpi-card">
           <div class="kpi-label">More Tickets Solved</div>
           <div class="kpi-value">+40%</div>
-          <div class="kpi-detail">12.5% → 17.5% across 240 unseen test runs · 2× all-trial consistency</div>
+          <div class="kpi-detail">12.5% → 17.5% across 240 unseen test runs · 2× all-trial (4/4) consistency</div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">Safe Tool Recovery</div>
           <div class="kpi-value">100%</div>
-          <div class="kpi-detail">126 / 126 safety intercepts recovered · 0 false blocks</div>
+          <div class="kpi-detail">126 / 126 safety intercepts recovered in-turn · 0 false blocks</div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">Cost per Solved Ticket</div>
           <div class="kpi-value">-48.1%</div>
-          <div class="kpi-detail">$0.35 → $0.18 actual billed API cost · 92% prompt caching</div>
+          <div class="kpi-detail">$0.3517 → $0.1824 actual billed API cost · 92% prompt caching</div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">Unseen Test Runs</div>
@@ -73,57 +100,384 @@
         </article>
       </div>
 
-      <div class="before-after-card">
-        <div class="ba-header">
+      <!-- 01 PROBLEM & WHY IT MATTERS -->
+      <article class="editorial-chapter" id="chapter-01">
+        <div class="chapter-heading">
+          <span class="chapter-num">01</span>
           <div>
-            <h2>Before vs. After: Why Guardrails + Semantic Search Matter</h2>
-            <p class="ba-sub">
-              Same base LLM (<code>Claude Haiku 5.5</code>), same 30 unseen banking scenarios, 4 trials each. Only retrieval and deterministic Python guardrails changed.
-            </p>
-          </div>
-          <button type="button" class="btn btn-primary btn-lg" id="btn-cta-replays">
-            Explore Side-by-Side Replays →
-          </button>
-        </div>
-
-        <div class="ba-grid">
-          <div class="ba-col ba-before">
-            <div class="ba-col-head">
-              <span class="ba-badge ba-badge-before">Before</span>
-              <div>
-                <h3>Standard AI <span class="subtle-code">H0</span></h3>
-                <div class="ba-col-meta">Keyword Search (BM25) · No Guardrails</div>
-              </div>
-            </div>
-            <ul class="ba-list">
-              <li><strong>15 / 120</strong> runs solved (<code>12.5%</code>; <code>1 / 30</code> solved all 4/4 trials)</li>
-              <li><strong>31</strong> invalid or un-unlocked tool-call failures leaked to the backend (<code>26</code> unknown + <code>5</code> un-unlocked)</li>
-              <li><strong>47</strong> missed customer verification timestamps (<code>log_verification</code>)</li>
-              <li><strong>$0.3517</strong> billed cost per solved ticket (<code>264</code> bloated 100k+ token turns)</li>
-            </ul>
-          </div>
-
-          <div class="ba-col ba-after">
-            <div class="ba-col-head">
-              <span class="ba-badge ba-badge-after">After</span>
-              <div>
-                <h3>Upgraded AI <span class="subtle-code">H2</span></h3>
-                <div class="ba-col-meta">Semantic Search (Qwen Embeddings) + Deterministic Python Guardrails</div>
-              </div>
-            </div>
-            <ul class="ba-list">
-              <li><strong>21 / 120</strong> runs solved (<code>17.5%</code>, <strong>+40%</strong> relative lift; <code>2 / 30</code> solved all 4/4 trials)</li>
-              <li><strong>0</strong> leaked invalid tool errors (<code>31 → 0</code>; <strong>126 / 126</strong> safety intercepts fixed in-turn)</li>
-              <li><strong>72% fewer</strong> verification timestamp misses (<code>47 → 13</code>; <code>39 / 39</code> timestamp guesses blocked &amp; grounded)</li>
-              <li><strong>$0.1824</strong> billed cost per solved ticket (<strong>-48.1%</strong>; <code>137</code> long-context turns)</li>
-            </ul>
+            <h2>Problem &amp; Why It Matters</h2>
+            <p class="chapter-kicker">Why standard chatbots fail on regulated multi-step banking workflows</p>
           </div>
         </div>
-      </div>
+        <div class="chapter-prose">
+          <p>
+            In regulated banking support, a partially right answer still fails the customer. An assistant must find the exact policy across 698 documents, verify identity at a real system timestamp, unlock restricted tools before invoking them, and stop retrying when searches go nowhere.
+          </p>
+          <p>
+            Unguarded baselines routinely fail in four predictable ways: keyword search misses paraphrased policy rules, the model guesses fake timestamps instead of reading the clock, it calls discoverable backend tools without unlocking them first, and repeated failing searches bloat context past 100,000 tokens per turn.
+          </p>
+          <p>
+            Instead of patching prompts with fragile banking-specific rules, this project isolates a <strong>domain-agnostic Python guardrail layer</strong> inside <code>src/agent_core/</code>. Every guardrail enforces generic tool protocol, clock grounding, and search-loop bounds—never hardcoded banking logic.
+          </p>
+        </div>
+      </article>
 
-      <p class="scope-note" id="overview-scope-note">
-        Evaluated on a locked 30-task held-out banking subset (not an official full-benchmark leaderboard submission).
-      </p>
+      <!-- 02 SYSTEM ARCHITECTURE & STACK -->
+      <article class="editorial-chapter" id="chapter-02">
+        <div class="chapter-heading">
+          <span class="chapter-num">02</span>
+          <div>
+            <h2>System Architecture &amp; Stack</h2>
+            <p class="chapter-kicker">Frozen agent core isolated from benchmark evaluation and web serving</p>
+          </div>
+        </div>
+
+        <figure class="diagram-figure">
+          <svg
+            class="editorial-svg"
+            viewBox="0 0 980 230"
+            role="img"
+            aria-labelledby="svg-arch-title svg-arch-desc"
+          >
+            <title id="svg-arch-title">System and Guardrail Architecture Diagram</title>
+            <desc id="svg-arch-desc">
+              Linear flow from Customer or Simulator into Frozen agent_core, through Deterministic Python Guardrails, branching to Semantic Policy Search across 698 documents and Discoverable Banking Tools, and updating the Account DB.
+            </desc>
+            <defs>
+              <marker id="arrow-arch" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="svg-arrow-head" />
+              </marker>
+            </defs>
+
+            <!-- Boundary box around core + guardrails -->
+            <rect x="200" y="18" width="380" height="192" rx="8" class="svg-zone-box" />
+            <text x="214" y="38" class="svg-zone-label">FROZEN AGENT CORE · ZERO TAU2 IMPORTS (d5a87ac4)</text>
+
+            <!-- Node 1: Customer / Simulator -->
+            <rect x="18" y="72" width="150" height="86" rx="6" class="svg-node" />
+            <text x="93" y="106" text-anchor="middle" class="svg-node-title">Customer /</text>
+            <text x="93" y="124" text-anchor="middle" class="svg-node-title">Simulator</text>
+            <text x="93" y="144" text-anchor="middle" class="svg-node-meta">Live UI or gpt-4.1-mini</text>
+
+            <!-- Node 2: Frozen agent_core -->
+            <rect x="216" y="72" width="160" height="86" rx="6" class="svg-node svg-node-accent" />
+            <text x="296" y="104" text-anchor="middle" class="svg-node-title">Frozen agent_core</text>
+            <text x="296" y="122" text-anchor="middle" class="svg-node-meta">Claude Haiku 5.5 (low)</text>
+            <text x="296" y="139" text-anchor="middle" class="svg-node-meta">92% Prompt Caching</text>
+
+            <!-- Node 3: Deterministic Python Guardrails -->
+            <rect x="404" y="58" width="162" height="114" rx="6" class="svg-node svg-node-pass" />
+            <text x="485" y="84" text-anchor="middle" class="svg-node-title">Deterministic Python</text>
+            <text x="485" y="101" text-anchor="middle" class="svg-node-title">Guardrails (H2)</text>
+            <text x="485" y="122" text-anchor="middle" class="svg-node-meta">• Timestamp grounding</text>
+            <text x="485" y="137" text-anchor="middle" class="svg-node-meta">• Tool unlock &amp; schema</text>
+            <text x="485" y="152" text-anchor="middle" class="svg-node-meta">• Search-loop backoff</text>
+
+            <!-- Node 4A: Semantic Policy Search -->
+            <rect x="614" y="34" width="188" height="74" rx="6" class="svg-node" />
+            <text x="708" y="62" text-anchor="middle" class="svg-node-title">Semantic Policy Search</text>
+            <text x="708" y="80" text-anchor="middle" class="svg-node-meta">698 docs · Qwen Embeddings</text>
+            <text x="708" y="95" text-anchor="middle" class="svg-node-meta">Isolated retrieval (task=None)</text>
+
+            <!-- Node 4B: Discoverable Banking Tools -->
+            <rect x="614" y="124" width="188" height="74" rx="6" class="svg-node" />
+            <text x="708" y="152" text-anchor="middle" class="svg-node-title">Discoverable Banking Tools</text>
+            <text x="708" y="170" text-anchor="middle" class="svg-node-meta">Unlock schema → Invoke</text>
+            <text x="708" y="185" text-anchor="middle" class="svg-node-meta">Fee waivers, locks, disputes</text>
+
+            <!-- Node 5: Account DB -->
+            <rect x="836" y="72" width="126" height="86" rx="6" class="svg-node" />
+            <text x="899" y="108" text-anchor="middle" class="svg-node-title">Account DB</text>
+            <text x="899" y="126" text-anchor="middle" class="svg-node-meta">Verified users,</text>
+            <text x="899" y="141" text-anchor="middle" class="svg-node-meta">cards &amp; ledger</text>
+
+            <!-- Connectors -->
+            <line x1="168" y1="115" x2="212" y2="115" class="svg-connector" marker-end="url(#arrow-arch)" />
+            <line x1="376" y1="115" x2="400" y2="115" class="svg-connector" marker-end="url(#arrow-arch)" />
+            <path d="M 566 96 L 590 96 L 590 71 L 610 71" class="svg-connector" fill="none" marker-end="url(#arrow-arch)" />
+            <path d="M 566 134 L 590 134 L 590 161 L 610 161" class="svg-connector" fill="none" marker-end="url(#arrow-arch)" />
+            <path d="M 802 71 L 819 71 L 819 102 L 832 102" class="svg-connector" fill="none" marker-end="url(#arrow-arch)" />
+            <path d="M 802 161 L 819 161 L 819 128 L 832 128" class="svg-connector" fill="none" marker-end="url(#arrow-arch)" />
+          </svg>
+          <figcaption class="diagram-caption">
+            <strong>Figure 1 — System &amp; Guardrail Architecture:</strong> All tool calls generated by frozen <code>agent_core</code> pass through deterministic Python guardrails before touching policy retrieval, discoverable tools, or the account database. <code>src/agent_core/</code> and <code>src/web_app/</code> import zero benchmark code.
+          </figcaption>
+          <p class="sr-only">
+            Architecture flow: Customer or Simulator sends requests to Frozen agent_core (Claude Haiku 5.5 with 92 percent prompt caching), which passes tool calls through Deterministic Python Guardrails (timestamp grounding, tool unlock/schema checks, search-loop backoff) before calling Semantic Policy Search (698 docs) and Discoverable Banking Tools backed by the Account DB.
+          </p>
+        </figure>
+
+        <div class="stack-grid" aria-label="Technical Stack Summary">
+          <div class="stack-group">
+            <h3>Backend &amp; API</h3>
+            <ul>
+              <li>Python 3.12 + FastAPI + Uvicorn</li>
+              <li>Constant-time <code>hmac.compare_digest</code> passcode gate</li>
+              <li>Per-IP sliding-window rate limit &amp; USD session cap</li>
+            </ul>
+          </div>
+          <div class="stack-group">
+            <h3>AI Agent &amp; Retrieval</h3>
+            <ul>
+              <li>OpenRouter <code>Claude Haiku 5.5</code> (<code>low</code> effort, prompt caching)</li>
+              <li><code>qwen3-embedding-8b</code> dense search over 698 policy docs</li>
+              <li>Domain-agnostic Python tool &amp; timestamp guardrails</li>
+            </ul>
+          </div>
+          <div class="stack-group">
+            <h3>Evaluation &amp; Reliability</h3>
+            <ul>
+              <li>Pinned <code>tau2-bench v1.0.1</code> (<code>banking_knowledge</code>)</li>
+              <li>Strict <code>dev</code> (20) / <code>held_out</code> (30) split firewall</li>
+              <li>Multi-trial <code>pass^1</code>–<code>pass^4</code> &amp; Wilson CI diagnostics</li>
+            </ul>
+          </div>
+          <div class="stack-group">
+            <h3>Packaging &amp; CI</h3>
+            <ul>
+              <li>Plain HTML/CSS/JS SPA (zero Node build step)</li>
+              <li>Slim non-root Docker container (UID 1000, port 7860)</li>
+              <li>GitHub Actions CI (<code>ruff</code> + offline <code>pytest</code>)</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <!-- 03 METHODOLOGY (M1 -> M3) -->
+      <article class="editorial-chapter" id="chapter-03">
+        <div class="chapter-heading">
+          <span class="chapter-num">03</span>
+          <div>
+            <h2>Methodology (M1 → M3)</h2>
+            <p class="chapter-kicker">Evidence-gated ablations on a 20-task dev split before freezing for held-out testing</p>
+          </div>
+        </div>
+
+        <figure class="diagram-figure">
+          <svg
+            class="editorial-svg"
+            viewBox="0 0 980 215"
+            role="img"
+            aria-labelledby="svg-method-title svg-method-desc"
+          >
+            <title id="svg-method-title">Experiment Methodology Flowchart (M1 to M3)</title>
+            <desc id="svg-method-desc">
+              Five-stage progression: M1 Qwen baseline at 5 percent; M2 and M2.5 isolated ablations and prompt pruning; M2.6 and M2.7 Haiku upgrade with 92 percent caching and rejecting medium reasoning effort; M2.8 0.27 dollar Oracle gate at 35 percent unlocking dense retrieval; M3 frozen 240-run held-out evaluation.
+            </desc>
+            <defs>
+              <marker id="arrow-method" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="svg-arrow-head" />
+              </marker>
+            </defs>
+
+            <!-- M1 -->
+            <rect x="14" y="34" width="172" height="142" rx="6" class="svg-node" />
+            <text x="26" y="56" class="svg-stage-tag">M1 · BASELINE</text>
+            <text x="26" y="78" class="svg-node-title">Qwen Baseline (5%)</text>
+            <text x="26" y="98" class="svg-node-meta">1/20 dev pass^1 (bm25)</text>
+            <text x="26" y="116" class="svg-node-meta">Calibrated gpt-4.1-mini</text>
+            <text x="26" y="132" class="svg-node-meta">user (-48% to -75% time)</text>
+            <text x="26" y="156" class="svg-node-meta">Oracle ceiling: 20%</text>
+
+            <!-- M2 / M2.5 -->
+            <rect x="209" y="34" width="176" height="142" rx="6" class="svg-node" />
+            <text x="221" y="56" class="svg-stage-tag">M2 / M2.5 · ABLATIONS</text>
+            <text x="221" y="78" class="svg-node-title">Guardrails &amp; Pruning</text>
+            <text x="221" y="98" class="svg-node-meta">Pruned B1 prompt bloat</text>
+            <text x="221" y="116" class="svg-node-meta">Kept B2 loop cap (15%)</text>
+            <text x="221" y="132" class="svg-node-meta">Python-only B5 guards</text>
+            <text x="221" y="156" class="svg-node-meta">0/0 leaked tool errors</text>
+
+            <!-- M2.6 / M2.7 -->
+            <rect x="408" y="34" width="176" height="142" rx="6" class="svg-node" />
+            <text x="420" y="56" class="svg-stage-tag">M2.6 / M2.7 · MODEL</text>
+            <text x="420" y="78" class="svg-node-title">Haiku + 92% Caching</text>
+            <text x="420" y="98" class="svg-node-meta">Haiku 5.5 (low) + cache</text>
+            <text x="420" y="116" class="svg-node-meta">Added timestamp guard</text>
+            <text x="420" y="132" class="svg-node-meta">Rejected medium effort:</text>
+            <text x="420" y="156" class="svg-node-meta">2.08× cost, 0 near-misses</text>
+
+            <!-- M2.8 -->
+            <rect x="607" y="34" width="172" height="142" rx="6" class="svg-node svg-node-accent" />
+            <text x="619" y="56" class="svg-stage-tag">M2.8 · GO/NO-GO GATE</text>
+            <text x="619" y="78" class="svg-node-title">$0.27 Oracle Gate 35%</text>
+            <text x="619" y="98" class="svg-node-meta">Oracle: 7/20 dev (35%)</text>
+            <text x="619" y="116" class="svg-node-meta">Cleared ≥30% GO gate</text>
+            <text x="619" y="132" class="svg-node-meta">Selected qwen_embeddings</text>
+            <text x="619" y="156" class="svg-node-meta">H2 (0 ≥100k turns)</text>
+
+            <!-- M3 -->
+            <rect x="802" y="34" width="164" height="142" rx="6" class="svg-node svg-node-pass" />
+            <text x="814" y="56" class="svg-stage-tag">M3 · HELD-OUT EVAL</text>
+            <text x="814" y="78" class="svg-node-title">Frozen 240-Run Eval</text>
+            <text x="814" y="98" class="svg-node-meta">30 unseen tasks × 4 trials</text>
+            <text x="814" y="116" class="svg-node-meta">H0 vs H2 head-to-head</text>
+            <text x="814" y="132" class="svg-node-meta">agent_core 100% frozen</text>
+            <text x="814" y="156" class="svg-node-meta">12.5% → 17.5% (+40%)</text>
+
+            <!-- Arrows -->
+            <line x1="186" y1="105" x2="205" y2="105" class="svg-connector" marker-end="url(#arrow-method)" />
+            <line x1="385" y1="105" x2="404" y2="105" class="svg-connector" marker-end="url(#arrow-method)" />
+            <line x1="584" y1="105" x2="603" y2="105" class="svg-connector" marker-end="url(#arrow-method)" />
+            <line x1="779" y1="105" x2="798" y2="105" class="svg-connector" marker-end="url(#arrow-method)" />
+          </svg>
+          <figcaption class="diagram-caption">
+            <strong>Figure 2 — Controlled Progression (M1 → M3):</strong> Every change was gated on the 20-task <code>dev</code> split before unlocking the 30-task <code>held_out</code> split. Failed hypotheses (<code>B1</code> prompt bloat, <code>medium</code> reasoning effort, <code>H3</code> hybrid grep bloat) were pruned using hard cost and pass-rate evidence.
+          </figcaption>
+          <p class="sr-only">
+            Methodology progression: M1 Qwen Baseline achieved 5 percent pass rate on 20 dev tasks; M2 and M2.5 pruned B1 prompt bloat and kept Python-only protocol and loop-cap guardrails; M2.6 and M2.7 upgraded to Claude Haiku 5.5 with 92 percent prompt caching and rejected medium reasoning effort after 2.08x cost yielded zero near-miss gains; M2.8 ran a 0.27 dollar Oracle retrieval diagnostic reaching 35 percent to green-light dense Qwen embeddings; M3 froze agent_core and ran 240 unseen held-out evaluations comparing H0 and H2.
+          </p>
+        </figure>
+      </article>
+
+      <!-- 04 VERIFIED HELD-OUT RESULTS & HONEST LIMITATIONS -->
+      <article class="editorial-chapter" id="chapter-04">
+        <div class="chapter-heading">
+          <span class="chapter-num">04</span>
+          <div>
+            <h2>Verified Held-Out Results &amp; Honest Limitations</h2>
+            <p class="chapter-kicker">Same base LLM (<code>Claude Haiku 5.5</code>, <code>low</code> effort), same 30 unseen scenarios, 4 trials each</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th scope="col">Metric (240 Held-Out Runs)</th>
+                <th scope="col">Before: Standard AI (<code>H0</code>)<br><span class="th-sub">BM25 Keyword Search · Guardrails OFF</span></th>
+                <th scope="col">After: Upgraded AI (<code>H2</code>)<br><span class="th-sub">Qwen Semantic Search · Python Guardrails ON</span></th>
+                <th scope="col">Observed Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Per-Trial Pass Rate (<code>pass^1</code>)</td>
+                <td>15 / 120 (12.50%)</td>
+                <td><strong>21 / 120 (17.50%)</strong></td>
+                <td><strong>+40.0% relative</strong> (+5.00 pp)</td>
+              </tr>
+              <tr>
+                <td>All-Trial Consistency (<code>pass^4</code>, 4/4)</td>
+                <td>1 / 30 tasks (3.33%)</td>
+                <td><strong>2 / 30 tasks (6.67%)</strong></td>
+                <td><strong>2.0×</strong> tasks solved every time</td>
+              </tr>
+              <tr>
+                <td>Tasks Solved ≥ 1 of 4 Trials</td>
+                <td>8 / 30 tasks (26.67%)</td>
+                <td><strong>10 / 30 tasks (33.33%)</strong></td>
+                <td>+2 net tasks (7 won vs. 4 lost)</td>
+              </tr>
+              <tr>
+                <td>Leaked Invalid Tool Calls (Unknown / Locked)</td>
+                <td>26 / 5 (31 total)</td>
+                <td><strong>0 / 0</strong></td>
+                <td><strong>100% eliminated</strong> before backend</td>
+              </tr>
+              <tr>
+                <td>Safety Guardrail Recoveries (False Blocks)</td>
+                <td>Off (0 / 0)</td>
+                <td><strong>126 / 126 (100%)</strong> · 0 false blocks</td>
+                <td>Self-corrected inside the turn</td>
+              </tr>
+              <tr>
+                <td>Verification Timestamp Misses</td>
+                <td>47 simulations</td>
+                <td><strong>13 simulations</strong></td>
+                <td><strong>-72.3%</strong> (39/39 guesses grounded)</td>
+              </tr>
+              <tr>
+                <td>Bloated Context Turns (≥ 100k Tokens)</td>
+                <td>264 turns (22 sims)</td>
+                <td><strong>137 turns (16 sims)</strong></td>
+                <td><strong>-48.1%</strong> runaway turns</td>
+              </tr>
+              <tr>
+                <td>Actual Billed API Spend (120 Runs)</td>
+                <td>$5.2748 ($5.4735 w/ retries)</td>
+                <td><strong>$3.8297</strong></td>
+                <td><strong>-27.4%</strong> total spend</td>
+              </tr>
+              <tr>
+                <td>Billed Cost per Solved Ticket</td>
+                <td>$0.3517</td>
+                <td><strong>$0.1824</strong></td>
+                <td><strong>-48.1%</strong> unit cost</td>
+              </tr>
+              <tr>
+                <td>Median / p95 Latency per Run</td>
+                <td><strong>79.95s / 137.95s</strong></td>
+                <td>111.49s / 220.84s</td>
+                <td>+31.54s p50 (recovery + embeddings)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="limitations-box" aria-label="Limitations and Trade-Offs">
+          <h3>Limitations &amp; Trade-Offs (Reported Honestly)</h3>
+          <ul>
+            <li>
+              <strong>Higher Wall-Clock Latency:</strong> Median run time increased from <code>79.95s</code> to <code>111.49s</code> (<code>p95</code>: <code>137.95s → 220.84s</code>) because 126 in-turn guardrail recoveries and per-query dense embedding calls add synchronous round-trips.
+            </li>
+            <li>
+              <strong>Overlapping 95% Confidence Intervals at N=30:</strong> Wilson 95% CIs overlap (<code>[7.72%, 19.60%]</code> vs. <code>[11.74%, 25.28%]</code> for <code>pass^1</code>); the <code>+40%</code> relative lift is a controlled head-to-head result on 30 tasks, not a statistically separated leaderboard sweep.
+            </li>
+            <li>
+              <strong>Complex Multi-Step Ceiling (18 / 30 Tasks at 0 / 4):</strong> Eighteen long database-mutating workflows (requiring 8–20+ exact chained actions) failed all 4 trials in both versions—though partial action completion on failed runs rose from <code>42.9%</code> to <code>60.6%</code> reaching ≥50% steps.
+            </li>
+            <li>
+              <strong>Remaining Prose Timestamp Edge Cases:</strong> While <code>39 / 39</code> fabricated numeric timestamps were blocked and grounded, <code>23</code> <code>H2</code> runs still passed prose placeholders (<code>"pending"</code>, <code>"now"</code>, <code>"{{current time}}"</code>) outside the frozen regex guard.
+            </li>
+          </ul>
+          <p class="scope-note" id="overview-scope-note">
+            <strong>Evaluation Scope Disclaimer:</strong> Evaluated on a locked 30-task <code>held_out</code> banking subset of <code>tau2-bench v1.0.1</code> (<code>banking_knowledge</code>, 97 total tasks). This is an internal controlled comparison—<strong>not</strong> an official full-benchmark leaderboard score. Public Trace Replays run at $0 live API cost.
+          </p>
+        </aside>
+      </article>
+
+      <!-- 05 RECRUITER GLOSSARY -->
+      <article class="editorial-chapter" id="chapter-05">
+        <div class="chapter-heading">
+          <span class="chapter-num">05</span>
+          <div>
+            <h2>Recruiter Glossary (Plain-English Guide)</h2>
+            <p class="chapter-kicker">Key reliability and AI evaluation terms translated into everyday language</p>
+          </div>
+        </div>
+
+        <dl class="glossary-list">
+          <div class="glossary-item">
+            <dt>AI Guardrails</dt>
+            <dd>Lightweight Python rules that inspect every action an AI tries to take before it touches the database—blocking bad timestamps, un-unlocked tools, or infinite search loops and telling the AI how to fix them immediately.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Keyword vs. Semantic Search</dt>
+            <dd>Keyword search (<code>BM25</code>) matches exact words (missing rules phrased differently), while semantic search converts policy text into meaning vectors (<code>Qwen Embeddings</code>) so "missed fee" still finds "courtesy annual fee waiver."</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Prompt Caching</dt>
+            <dd>Reusing the unchanged system instructions and conversation prefix across turns at a fraction of standard API pricing, cutting repeated input costs by over 90% on long multi-turn chats.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Held-Out Evaluation</dt>
+            <dd>A locked set of 30 test scenarios that engineers never inspect or tune against while building—ensuring measured improvements hold up on genuinely unseen customer cases.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>All-Trial Consistency (<code>pass^4</code>)</dt>
+            <dd>The share of customer scenarios that the AI solves 4 out of 4 times in a row without luck—measuring production dependability rather than a lucky single run.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Oracle Diagnostic</dt>
+            <dd>A $0.27 diagnostic test where we temporarily hand the AI the exact right policy documents to test whether failures come from poor search or poor reasoning—proving search was the bottleneck before spending budget on embeddings.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>False Block</dt>
+            <dd>A guardrail firing on a valid, safe AI action by mistake. Our Python guardrails recorded <strong>0 false blocks</strong> across all 240 held-out runs.</dd>
+          </div>
+        </dl>
+      </article>
     </section>
 
     <!-- TAB 2: SIDE-BY-SIDE REPLAYS -->
@@ -132,7 +486,7 @@
         <div>
           <h2>Curated Side-by-Side Replays</h2>
           <p class="section-sub">
-            Compare how the Standard AI and Upgraded AI handled the exact same unseen banking scenario—at $0 live API cost.
+            Compare how the Standard AI (<code>H0</code>) and Upgraded AI (<code>H2</code>) handled the exact same unseen banking scenario—at $0 live API cost.
           </p>
         </div>
       </div>
@@ -201,8 +555,8 @@
 
     <!-- TAB 3: LIVE SANDBOX -->
     <section id="tab-sandbox" class="tab-panel" hidden>
-      <div class="sandbox-notice">
-        <strong>Passcode-Protected Live Execution:</strong> Runs the frozen <code>src/agent_core/</code> agent (Upgraded <code>H2</code> Python guardrails ON) over OpenRouter against resettable synthetic banking scenarios. Protected by a 20 req/hr IP rate limit, 12-turn cap, and $0.10/session cost limit.
+      <div class="sandbox-notice" id="sandbox-notice">
+        <strong>Passcode-Protected Live Execution:</strong> Runs the frozen <code>src/agent_core/</code> agent (Upgraded <code>H2</code> Python guardrails ON) over OpenRouter against resettable synthetic banking scenarios. Protected by a 20 req/hr IP rate limit, 24-turn cap, and $0.25/session cost limit.
       </div>
 
       <div class="sandbox-disabled-banner" id="sandbox-disabled-banner" hidden></div>
@@ -232,6 +586,7 @@
           <div class="scenario-description-box">
             <div class="scenario-hint" id="sandbox-scenario-hint"></div>
             <div class="expected-outcome-pill" id="sandbox-expected-outcome"></div>
+            <div class="progressive-prompts-row" id="sandbox-progressive-prompts" hidden></div>
           </div>
 
           <div class="chat-window" id="sandbox-chat-window">
@@ -244,7 +599,7 @@
             <input
               id="sandbox-message-input"
               type="text"
-              placeholder="Ask about a Platinum Card fee waiver or crypto chargeback..."
+              placeholder="Ask about a fee waiver, crypto dispute, or unauthorized debit charge..."
               disabled
             >
             <button type="button" class="btn btn-secondary" id="btn-fill-prompt" disabled>Use Sample Prompt</button>
@@ -258,11 +613,11 @@
           <div class="telemetry-stats">
             <div class="t-stat">
               <span class="t-label">Turns</span>
-              <span class="t-val" id="tel-turns">0 / 12</span>
+              <span class="t-val" id="tel-turns">0 / 24</span>
             </div>
             <div class="t-stat">
               <span class="t-label">Session Spend</span>
-              <span class="t-val" id="tel-cost">$0.000000 / $0.10</span>
+              <span class="t-val" id="tel-cost">$0.000000 / $0.25</span>
             </div>
             <div class="t-stat">
               <span class="t-label">Status</span>

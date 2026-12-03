@@ -40,12 +40,12 @@ flowchart LR
   - `diagnostics.py`: Offline trace and manifest analyzer computing `pass^1`..`pass^4`, `at_least_1_of_4`, 95% Wilson CIs, `reward_basis` breakdowns, expected-action completion rates, latency/token/cache/cost metrics, offline `required_documents` recall, guardrail trigger/recovery counts, and paired multi-trial run comparisons (`--compare-run-dir`).
 
 - **`src/web_app/` (FastAPI Portfolio Replay & Passcode-Locked Live Sandbox):**
-  - `config.py`: `WebAppSettings` and `load_settings()`, enforcing pinned OpenRouter slugs (`openrouter/auto` rejected), safe `sandbox_enabled` check (`OPENROUTER_API_KEY` + `SANDBOX_ACCESS_CODE`), `max_turns=12`, and `max_session_cost_usd=Decimal("0.10")`.
+  - `config.py`: `WebAppSettings` and `load_settings()`, enforcing pinned OpenRouter slugs (`openrouter/auto` rejected), safe `sandbox_enabled` check (`OPENROUTER_API_KEY` + `SANDBOX_ACCESS_CODE`), `max_turns=24`, and `max_session_cost_usd=Decimal("0.25")`.
   - `security.py`: Constant-time `hmac.compare_digest` verification for `X-Sandbox-Passcode`, `X-Forwarded-For`-aware client IP extraction, and thread-safe `SlidingWindowRateLimiter` (`20` sandbox requests/hour/IP).
   - `replay_store.py`: Path-safe read-only loader serving `data/demo_traces/manifest.json` and 5 sanitized paired M3 `held_out` trace bundles at `$0` runtime API cost.
-  - `sandbox_env.py`: Two resettable synthetic banking scenarios (*Policy-Eligible Card Fee Waiver* and *Policy-Ineligible Dispute & Escalation*) with a lightweight local mock policy KB and banking tools wired directly into frozen `BaselineBankingAgent` (`H2` Python-only guardrails ON).
+  - `sandbox_env.py`: Three resettable synthetic banking scenarios (*Policy-Eligible Card Fee Waiver*, *Policy-Ineligible Dispute & Escalation*, and *Unauthorized Charge Investigation & Card Replacement*) with a lightweight local mock policy KB and banking tools wired directly into frozen `BaselineBankingAgent` (`H2` Python-only guardrails ON).
   - `sandbox_manager.py`: Thread-safe in-memory session store with TTL eviction (`3600s`), capacity cap, and clean DB/state reset.
-  - `main.py` & `static/`: FastAPI routes (`GET /`, `GET /health`, `GET /api/replays*`, `GET /api/sandbox/scenarios`, passcode-gated `POST /api/sandbox/sessions*`) serving a self-contained HTML/CSS/JS SPA (no Node/React build required).
+  - `main.py` & `static/`: FastAPI routes (`GET /`, `GET /health`, `GET /api/replays*`, `GET /api/sandbox/scenarios`, passcode-gated `POST /api/sandbox/sessions*`) serving a self-contained light/dark technical-editorial HTML/CSS/JS SPA (no Node/React build required).
   - **Hard Boundary:** Files under `src/web_app/` must NEVER import `tau2` or `eval_harness`. Enforced by `tests/test_architecture_boundary.py`.
 
 - **Data, Packaging & Artifacts:**

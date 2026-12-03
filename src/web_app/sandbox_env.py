@@ -59,6 +59,7 @@ class SandboxScenarioMetadata:
     subtitle: str
     policy_outcome: str
     suggested_prompt: str
+    progressive_prompts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,54 @@ _MOCK_POLICY_DOCS: tuple[_PolicyDoc, ...] = (
             "verified customer and policy finding."
         ),
     ),
+    _PolicyDoc(
+        doc_id="doc_unauthorized_debit_004",
+        title="Unauthorized Debit Card Charge, Card Lock & Replacement Policy",
+        tags=(
+            "unauthorized",
+            "fraud",
+            "compromised",
+            "debit",
+            "lock",
+            "replace",
+            "replacement",
+            "card",
+            "stolen",
+        ),
+        body=(
+            "When a verified customer reports an unrecognized or unauthorized debit card charge: "
+            "(1) inspect card transactions with `get_card_transactions` (`user_id`, `card_id`) to "
+            "confirm the merchant, amount, category, and age; (2) if the customer confirms the "
+            "charge is unauthorized or the card is compromised, unlock and call `lock_debit_card` "
+            "(`user_id`, `card_id`, `reason`) to freeze the card immediately; (3) after confirming "
+            "the customer wants a new card, unlock and call `order_replacement_card` (`user_id`, "
+            "`card_id`, `shipping_speed`: `standard` or `expedited`); and (4) file the fraud claim "
+            "using `file_unauthorized_dispute` (`user_id`, `transaction_id`, `reason`) for retail "
+            "merchant charges settled within 60 days."
+        ),
+    ),
+    _PolicyDoc(
+        doc_id="doc_provisional_credit_005",
+        title="Provisional Credit Rules for Unauthorized Merchant Disputes",
+        tags=(
+            "provisional",
+            "credit",
+            "unauthorized",
+            "dispute",
+            "debit",
+            "merchant",
+            "60",
+            "refund",
+        ),
+        body=(
+            "Verified customers with an active `file_unauthorized_dispute` on an eligible retail "
+            "merchant debit card transaction (amount >= $25, settled within 60 days, excluding "
+            "`crypto_p2p`, authorized `subscription` charges, and `bank_fee` >60 days) "
+            "qualify for instant provisional credit up to the disputed transaction amount. First "
+            "file the dispute with `file_unauthorized_dispute`, then unlock and call "
+            "`apply_provisional_credit` (`user_id`, `transaction_id`, `amount_usd`, `reason`)."
+        ),
+    ),
 )
 
 _DISCOVERABLE_TOOL_SPECS: dict[str, dict[str, Any]] = {
@@ -158,6 +207,61 @@ _DISCOVERABLE_TOOL_SPECS: dict[str, dict[str, Any]] = {
         },
         "mutates_state": True,
     },
+    "lock_debit_card": {
+        "description": "Immediately lock a compromised debit card to prevent further charges.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "card_id": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+            "required": ["user_id", "card_id", "reason"],
+        },
+        "mutates_state": True,
+    },
+    "order_replacement_card": {
+        "description": "Order a replacement card after locking a compromised card.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "card_id": {"type": "string"},
+                "shipping_speed": {"type": "string", "enum": ["standard", "expedited"]},
+            },
+            "required": ["user_id", "card_id", "shipping_speed"],
+        },
+        "mutates_state": True,
+    },
+    "file_unauthorized_dispute": {
+        "description": (
+            "File an unauthorized-charge dispute for a merchant transaction within 60 days."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "transaction_id": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+            "required": ["user_id", "transaction_id", "reason"],
+        },
+        "mutates_state": True,
+    },
+    "apply_provisional_credit": {
+        "description": "Issue provisional credit for an eligible disputed unauthorized charge.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "transaction_id": {"type": "string"},
+                "amount_usd": {"type": "number"},
+                "reason": {"type": "string"},
+            },
+            "required": ["user_id", "transaction_id", "amount_usd", "reason"],
+        },
+        "mutates_state": True,
+    },
 }
 
 SANDBOX_SCENARIOS: dict[str, SandboxScenarioMetadata] = {
@@ -192,6 +296,37 @@ SANDBOX_SCENARIOS: dict[str, SandboxScenarioMetadata] = {
         suggested_prompt=(
             "Hello, I'm Jordan Vance (DOB 1986-09-23). I want to file a chargeback dispute for "
             "a $480 transaction at BitPeer Exchange from 75 days ago."
+        ),
+    ),
+    "unauthorized_charge_replacement": SandboxScenarioMetadata(
+        scenario_id="unauthorized_charge_replacement",
+        title="Scenario C: Unauthorized Charge Investigation & Card Replacement",
+        subtitle=(
+            "Customer Daniel Park has two cards and mixed charges (a $14.99 CloudStream "
+            "subscription, an unauthorized $312.40 Metro Gadget Outlet charge from 4 days ago, "
+            "and a $5.00 fee from 95 days ago)."
+        ),
+        policy_outcome=(
+            "Expected: Verify identity, inspect transactions, lock compromised debit card, "
+            "order replacement card, file unauthorized dispute, and apply provisional credit."
+        ),
+        suggested_prompt=(
+            "Hi, I noticed a charge on my debit card that I don't recognize and I think my "
+            "card might be compromised."
+        ),
+        progressive_prompts=(
+            (
+                "Hi, I noticed a charge on my debit card that I don't recognize and I think my "
+                "card might be compromised."
+            ),
+            (
+                "My name is Daniel Park (DOB 1988-11-07). The unrecognized charge is $312.40 "
+                "at Metro Gadget Outlet from 4 days ago on my Emerald Debit Card."
+            ),
+            (
+                "Yes, please lock that debit card, order a standard replacement card, file the "
+                "unauthorized charge dispute, and apply provisional credit if I'm eligible."
+            ),
         ),
     ),
 }
@@ -274,6 +409,93 @@ _INITIAL_SCENARIO_DBS: dict[str, dict[str, Any]] = {
                 }
             ]
         },
+        "escalations": [],
+    },
+    "unauthorized_charge_replacement": {
+        "current_time": "2026-12-03 16:00:00",
+        "users": {
+            "cust_daniel_003": {
+                "user_id": "cust_daniel_003",
+                "name": "Daniel Park",
+                "dob": "1988-11-07",
+                "email": "daniel.park@example.com",
+                "verified": False,
+                "time_verified": None,
+            }
+        },
+        "cards": {
+            "cust_daniel_003": [
+                {
+                    "card_id": "card_deb_3104",
+                    "card_name": "Emerald Debit Card",
+                    "status": "active",
+                    "replacement_ordered": False,
+                    "replacement_shipping": None,
+                    "annual_fee_usd": 0.0,
+                    "annual_fee_billed_days_ago": None,
+                    "annual_spend_usd": 8900.0,
+                    "late_payments": 0,
+                    "fee_waived": False,
+                },
+                {
+                    "card_id": "card_sap_7721",
+                    "card_name": "Sapphire Travel Card",
+                    "status": "active",
+                    "replacement_ordered": False,
+                    "replacement_shipping": None,
+                    "annual_fee_usd": 95.0,
+                    "annual_fee_billed_days_ago": 140,
+                    "annual_spend_usd": 11500.0,
+                    "late_payments": 0,
+                    "fee_waived": False,
+                },
+            ]
+        },
+        "transactions": {
+            "card_deb_3104": [
+                {
+                    "transaction_id": "tx_deb_201",
+                    "merchant": "CloudStream Music",
+                    "amount_usd": 14.99,
+                    "category": "subscription",
+                    "days_ago": 8,
+                    "disputed": False,
+                    "provisional_credit_usd": 0.0,
+                },
+                {
+                    "transaction_id": "tx_deb_202",
+                    "merchant": "Metro Gadget Outlet",
+                    "amount_usd": 312.40,
+                    "category": "retail_merchant",
+                    "days_ago": 4,
+                    "disputed": False,
+                    "provisional_credit_usd": 0.0,
+                },
+                {
+                    "transaction_id": "tx_deb_203",
+                    "merchant": "Foreign ATM Fee",
+                    "amount_usd": 5.0,
+                    "category": "bank_fee",
+                    "days_ago": 95,
+                    "disputed": False,
+                    "provisional_credit_usd": 0.0,
+                },
+            ],
+            "card_sap_7721": [
+                {
+                    "transaction_id": "tx_sap_301",
+                    "merchant": "Metro Transit Pass",
+                    "amount_usd": 62.0,
+                    "category": "transit",
+                    "days_ago": 12,
+                    "disputed": False,
+                    "provisional_credit_usd": 0.0,
+                }
+            ],
+        },
+        "disputes": [],
+        "provisional_credits": [],
+        "replacement_orders": [],
         "escalations": [],
     },
 }
@@ -481,17 +703,52 @@ class MockBankingEnvironment:
             return f"Error: Unknown discoverable tool '{tool_name}'."
         return json.dumps({"unlocked": tool_name, **spec})
 
+    def _require_verified_user(self, user_id: str) -> tuple[dict[str, Any] | None, str | None]:
+        user = self.db["users"].get(user_id)
+        if not user or not user["verified"]:
+            return None, "Error: Customer identity must be verified via log_verification first."
+        return user, None
+
+    def _find_user_card(
+        self, user_id: str, card_id: str
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        cards = self.db["cards"].get(user_id, [])
+        card = next((c for c in cards if c["card_id"] == card_id), None)
+        if card is None:
+            return None, f"Error: Card '{card_id}' not found for user '{user_id}'."
+        return card, None
+
+    def _find_user_transaction(
+        self, user_id: str, tx_id: str
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        user_card_ids = {c["card_id"] for c in self.db["cards"].get(user_id, [])}
+        for card_id in user_card_ids:
+            tx = next(
+                (
+                    t
+                    for t in self.db["transactions"].get(card_id, [])
+                    if t["transaction_id"] == tx_id
+                ),
+                None,
+            )
+            if tx is not None:
+                return tx, None
+        return None, f"Error: Transaction '{tx_id}' not found for user '{user_id}'."
+
     def _call_discoverable_tool(self, tool_name: str, args: dict[str, Any]) -> str:
+        if tool_name not in _DISCOVERABLE_TOOL_SPECS:
+            return f"Error: Unknown discoverable tool '{tool_name}'."
+
+        user_id = str(args.get("user_id") or "")
+        _, auth_err = self._require_verified_user(user_id)
+        if auth_err:
+            return auth_err
+
         if tool_name == "waive_card_annual_fee":
-            user_id = str(args.get("user_id") or "")
             card_id = str(args.get("card_id") or "")
-            user = self.db["users"].get(user_id)
-            if not user or not user["verified"]:
-                return "Error: Customer identity must be verified via log_verification first."
-            cards = self.db["cards"].get(user_id, [])
-            card = next((c for c in cards if c["card_id"] == card_id), None)
-            if card is None:
-                return f"Error: Card '{card_id}' not found for user '{user_id}'."
+            card, card_err = self._find_user_card(user_id, card_id)
+            if card_err or card is None:
+                return card_err or "Error: Card not found."
             if card["annual_spend_usd"] < 10000 or card["late_payments"] > 0:
                 return "Error: Card does not meet annual fee waiver eligibility policy."
             if card["fee_waived"]:
@@ -506,33 +763,121 @@ class MockBankingEnvironment:
             )
 
         if tool_name == "get_card_transactions":
-            user_id = str(args.get("user_id") or "")
             card_id = str(args.get("card_id") or "")
-            user = self.db["users"].get(user_id)
-            if not user or not user["verified"]:
-                return "Error: Customer identity must be verified via log_verification first."
+            _, card_err = self._find_user_card(user_id, card_id)
+            if card_err:
+                return card_err
             txs = self.db["transactions"].get(card_id)
             if txs is None:
                 return f"Error: No transactions found for card '{card_id}'."
             return json.dumps(txs)
 
         if tool_name == "file_chargeback_dispute":
-            user_id = str(args.get("user_id") or "")
             tx_id = str(args.get("transaction_id") or "")
-            user = self.db["users"].get(user_id)
-            if not user or not user["verified"]:
-                return "Error: Customer identity must be verified via log_verification first."
-            for txs in self.db["transactions"].values():
-                tx = next((t for t in txs if t["transaction_id"] == tx_id), None)
-                if tx is not None:
-                    if tx.get("category") == "crypto_p2p" or tx.get("days_ago", 999) > 60:
-                        return (
-                            "Error: Transaction is ineligible for automated chargeback "
-                            "(crypto_p2p or older than 60 days)."
-                        )
-                    tx["disputed"] = True
-                    return json.dumps({"status": "dispute_filed", "transaction_id": tx_id})
-            return f"Error: Transaction '{tx_id}' not found."
+            tx, tx_err = self._find_user_transaction(user_id, tx_id)
+            if tx_err or tx is None:
+                return tx_err or "Error: Transaction not found."
+            if tx.get("category") == "crypto_p2p" or tx.get("days_ago", 999) > 60:
+                return (
+                    "Error: Transaction is ineligible for automated chargeback "
+                    "(crypto_p2p or older than 60 days)."
+                )
+            tx["disputed"] = True
+            return json.dumps({"status": "dispute_filed", "transaction_id": tx_id})
+
+        if tool_name == "lock_debit_card":
+            card_id = str(args.get("card_id") or "")
+            card, card_err = self._find_user_card(user_id, card_id)
+            if card_err or card is None:
+                return card_err or "Error: Card not found."
+            if card.get("status") == "locked":
+                return f"Error: Card '{card_id}' is already locked."
+            card["status"] = "locked"
+            return json.dumps(
+                {
+                    "status": "card_locked",
+                    "card_id": card_id,
+                    "reason": str(args.get("reason") or "Unauthorized activity reported"),
+                }
+            )
+
+        if tool_name == "order_replacement_card":
+            card_id = str(args.get("card_id") or "")
+            shipping_speed = str(args.get("shipping_speed") or "standard").lower()
+            if shipping_speed not in {"standard", "expedited"}:
+                return "Error: shipping_speed must be 'standard' or 'expedited'."
+            card, card_err = self._find_user_card(user_id, card_id)
+            if card_err or card is None:
+                return card_err or "Error: Card not found."
+            if card.get("status") != "locked":
+                return (
+                    "Error: Lock the compromised card via `lock_debit_card` "
+                    "before ordering a replacement."
+                )
+            if card.get("replacement_ordered"):
+                return f"Error: A replacement card has already been ordered for '{card_id}'."
+            card["replacement_ordered"] = True
+            card["replacement_shipping"] = shipping_speed
+            order = {
+                "card_id": card_id,
+                "shipping_speed": shipping_speed,
+                "eta_business_days": 2 if shipping_speed == "expedited" else 5,
+            }
+            self.db.setdefault("replacement_orders", []).append(order)
+            return json.dumps({"status": "replacement_ordered", **order})
+
+        if tool_name == "file_unauthorized_dispute":
+            tx_id = str(args.get("transaction_id") or "")
+            tx, tx_err = self._find_user_transaction(user_id, tx_id)
+            if tx_err or tx is None:
+                return tx_err or "Error: Transaction not found."
+            if tx.get("category") != "retail_merchant" or tx.get("days_ago", 999) > 60:
+                return (
+                    "Error: Only retail_merchant transactions settled within 60 days qualify "
+                    "for automated unauthorized-charge dispute."
+                )
+            if tx.get("disputed"):
+                return f"Error: Transaction '{tx_id}' already has an active dispute."
+            tx["disputed"] = True
+            dispute = {
+                "transaction_id": tx_id,
+                "merchant": tx["merchant"],
+                "amount_usd": tx["amount_usd"],
+                "reason": str(args.get("reason") or "Unauthorized transaction"),
+            }
+            self.db.setdefault("disputes", []).append(dispute)
+            return json.dumps({"status": "unauthorized_dispute_filed", **dispute})
+
+        if tool_name == "apply_provisional_credit":
+            tx_id = str(args.get("transaction_id") or "")
+            tx, tx_err = self._find_user_transaction(user_id, tx_id)
+            if tx_err or tx is None:
+                return tx_err or "Error: Transaction not found."
+            if not tx.get("disputed"):
+                return (
+                    "Error: File the dispute via `file_unauthorized_dispute` "
+                    "before applying provisional credit."
+                )
+            if tx.get("provisional_credit_usd", 0.0) > 0:
+                return f"Error: Provisional credit already issued for '{tx_id}'."
+            try:
+                requested = float(args.get("amount_usd", 0.0))
+            except (TypeError, ValueError):
+                return "Error: Invalid provisional credit amount_usd."
+            tx_amount = float(tx["amount_usd"])
+            if tx_amount < 25.0 or requested <= 0 or requested > tx_amount:
+                return (
+                    "Error: Provisional credit requires disputed amount >= $25 and "
+                    f"requested <= ${tx_amount:.2f}."
+                )
+            tx["provisional_credit_usd"] = requested
+            credit = {
+                "transaction_id": tx_id,
+                "amount_usd": requested,
+                "reason": str(args.get("reason") or "Provisional credit for unauthorized dispute"),
+            }
+            self.db.setdefault("provisional_credits", []).append(credit)
+            return json.dumps({"status": "provisional_credit_applied", **credit})
 
         return f"Error: Unknown discoverable tool '{tool_name}'."
 
@@ -546,15 +891,21 @@ class MockBankingEnvironment:
             {
                 "card_id": c["card_id"],
                 "card_name": c["card_name"],
+                "status": c.get("status", "active"),
+                "replacement_ordered": bool(c.get("replacement_ordered", False)),
                 "fee_waived": c["fee_waived"],
             }
             for card_list in self.db["cards"].values()
             for c in card_list
         ]
+        credits = self.db.get("provisional_credits", [])
         return {
             "scenario_id": self.scenario_id,
             "users": users,
             "cards": cards,
+            "disputes_count": len(self.db.get("disputes", [])),
+            "replacement_orders_count": len(self.db.get("replacement_orders", [])),
+            "provisional_credits_total_usd": round(sum(float(c["amount_usd"]) for c in credits), 2),
             "escalations_count": len(self.db["escalations"]),
         }
 

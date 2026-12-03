@@ -22,8 +22,8 @@ class WebAppSettings:
     openrouter_api_key: str = ""
     sandbox_access_code: str = ""
     sandbox_model: str = DEFAULT_SANDBOX_MODEL
-    sandbox_max_turns: int = 12
-    sandbox_max_session_cost_usd: Decimal = Decimal("0.10")
+    sandbox_max_turns: int = 24
+    sandbox_max_session_cost_usd: Decimal = Decimal("0.25")
     sandbox_rate_limit_max: int = 20
     sandbox_rate_limit_window_s: int = 3600
     sandbox_session_ttl_s: int = 3600
@@ -75,9 +75,9 @@ def load_settings(*, load_env_file: bool = True) -> WebAppSettings:
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", "").strip(),
         sandbox_access_code=os.environ.get("SANDBOX_ACCESS_CODE", "").strip(),
         sandbox_model=raw_model or DEFAULT_SANDBOX_MODEL,
-        sandbox_max_turns=int(os.environ.get("SANDBOX_MAX_TURNS", "12")),
+        sandbox_max_turns=int(os.environ.get("SANDBOX_MAX_TURNS", "24")),
         sandbox_max_session_cost_usd=Decimal(
-            os.environ.get("SANDBOX_MAX_SESSION_COST_USD", "0.10")
+            os.environ.get("SANDBOX_MAX_SESSION_COST_USD", "0.25")
         ),
         sandbox_rate_limit_max=int(os.environ.get("SANDBOX_RATE_LIMIT_MAX", "20")),
         sandbox_rate_limit_window_s=int(os.environ.get("SANDBOX_RATE_LIMIT_WINDOW_S", "3600")),

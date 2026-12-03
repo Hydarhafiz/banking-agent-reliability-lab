@@ -183,6 +183,7 @@ class SandboxManager:
             "scenario_id": session.scenario_id,
             "scenario_title": scenario_meta.title,
             "suggested_prompt": scenario_meta.suggested_prompt,
+            "progressive_prompts": list(scenario_meta.progressive_prompts),
             "turns_used": state.turn_count,
             "max_turns": self.settings.sandbox_max_turns,
             "cost_usd": f"{state.total_actual_billed_cost_usd:.6f}",

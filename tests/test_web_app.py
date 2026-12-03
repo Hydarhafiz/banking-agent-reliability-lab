@@ -84,9 +84,27 @@ def test_public_html_health_and_replay_endpoints_work_without_secrets() -> None:
     assert "Side-by-Side Replays" in root.text
     assert "Live Sandbox" in root.text
     assert "Explore Side-by-Side Replays" in root.text
+    assert "System and Guardrail Architecture Diagram" in root.text
+    assert "Experiment Methodology Flowchart (M1 to M3)" in root.text
+    assert "Limitations &amp; Trade-Offs" in root.text
+    assert "Recruiter Glossary" in root.text
+    assert "not</strong> an official full-benchmark leaderboard score" in root.text
+    assert 'data-theme="light"' in root.text
+    assert 'id="theme-toggle"' in root.text
     assert "Key Moments Only" in root.text
     assert "Inspect Raw JSON State" in root.text
     assert "sk-or-v1" not in root.text
+
+    css_resp = client.get("/static/styles.css")
+    assert css_resp.status_code == 200
+    assert '[data-theme="dark"]' in css_resp.text
+    assert "prefers-reduced-motion" in css_resp.text
+
+    js_resp = client.get("/static/app.js")
+    assert js_resp.status_code == 200
+    assert "bal_theme" in js_resp.text
+    assert "handleScenarioDropdownChange" in js_resp.text
+    assert "appendSafeMarkdown" in js_resp.text
 
     health = client.get("/health")
     assert health.status_code == 200
@@ -122,11 +140,14 @@ def test_sandbox_returns_503_when_secrets_unset_and_401_on_bad_passcode() -> Non
     )
     pub_scenarios = disabled_client.get("/api/sandbox/scenarios")
     assert pub_scenarios.status_code == 200
-    assert pub_scenarios.json()["sandbox_enabled"] is False
-    scenarios_list = pub_scenarios.json()["scenarios"]
-    assert len(scenarios_list) == 2
-    assert scenarios_list[0]["policy_outcome"].startswith("Expected:")
-    assert scenarios_list[1]["policy_outcome"].startswith("Expected:")
+    pub_payload = pub_scenarios.json()
+    assert pub_payload["sandbox_enabled"] is False
+    assert pub_payload["max_turns"] == 24
+    assert pub_payload["max_session_cost_usd"] == "0.25"
+    scenarios_list = pub_payload["scenarios"]
+    assert len(scenarios_list) == 3
+    assert all(sc["policy_outcome"].startswith("Expected:") for sc in scenarios_list)
+    assert len(scenarios_list[2]["progressive_prompts"]) == 3
 
     disabled_create = disabled_client.post(
         "/api/sandbox/sessions", json={"scenario_id": "fee_waiver"}
@@ -467,3 +488,222 @@ def test_sandbox_dispute_ineligible_scenario_and_max_turns_cap() -> None:
     )
     assert capped.status_code == 200
     assert capped.json()["stopped_reason"] == "max_turns_reached"
+
+
+def test_sandbox_scenario_c_multiturn_unauthorized_charge_and_default_caps() -> None:
+    defaults = WebAppSettings()
+    assert defaults.sandbox_max_turns == 24
+    assert defaults.sandbox_max_session_cost_usd == Decimal("0.25")
+
+    script = [
+        # Turn 1: Ask clarifying & verification details before looking up accounts
+        _resp(
+            content=(
+                "I can help secure your card and investigate that charge. Please share your "
+                "**full name**, **date of birth**, and which charge looks unfamiliar."
+            )
+        ),
+        # Turn 2: Search policies, verify identity, inspect transactions
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c1",
+                    name="KB_search",
+                    arguments={
+                        "query": "unauthorized debit card charge replacement provisional credit"
+                    },
+                ),
+                ToolCall(
+                    id="c2",
+                    name="get_user_information_by_name",
+                    arguments={"customer_name": "Daniel Park"},
+                ),
+                ToolCall(id="c3", name="get_current_time", arguments={}),
+            )
+        ),
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c4",
+                    name="log_verification",
+                    arguments={
+                        "user_id": "cust_daniel_003",
+                        "time_verified": "2026-12-03 16:00:00",
+                    },
+                ),
+                ToolCall(
+                    id="c5",
+                    name="get_credit_card_accounts_by_user",
+                    arguments={"user_id": "cust_daniel_003"},
+                ),
+                ToolCall(
+                    id="c6",
+                    name="unlock_discoverable_agent_tool",
+                    arguments={"agent_tool_name": "get_card_transactions"},
+                ),
+            )
+        ),
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c7",
+                    name="call_discoverable_agent_tool",
+                    arguments={
+                        "agent_tool_name": "get_card_transactions",
+                        "arguments": {"user_id": "cust_daniel_003", "card_id": "card_deb_3104"},
+                    },
+                ),
+            )
+        ),
+        _resp(
+            content=(
+                "I found the `$312.40` charge at **Metro Gadget Outlet** from 4 days ago. "
+                "Shall I lock your Emerald Debit Card, order a replacement, and file the dispute?"
+            )
+        ),
+        # Turn 3: Execute multi-step lock -> replace -> dispute -> provisional credit
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c8",
+                    name="unlock_discoverable_agent_tool",
+                    arguments={"agent_tool_name": "lock_debit_card"},
+                ),
+                ToolCall(
+                    id="c9",
+                    name="unlock_discoverable_agent_tool",
+                    arguments={"agent_tool_name": "order_replacement_card"},
+                ),
+                ToolCall(
+                    id="c10",
+                    name="unlock_discoverable_agent_tool",
+                    arguments={"agent_tool_name": "file_unauthorized_dispute"},
+                ),
+                ToolCall(
+                    id="c11",
+                    name="unlock_discoverable_agent_tool",
+                    arguments={"agent_tool_name": "apply_provisional_credit"},
+                ),
+            )
+        ),
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c12",
+                    name="call_discoverable_agent_tool",
+                    arguments={
+                        "agent_tool_name": "lock_debit_card",
+                        "arguments": {
+                            "user_id": "cust_daniel_003",
+                            "card_id": "card_deb_3104",
+                            "reason": "Unauthorized Metro Gadget Outlet charge",
+                        },
+                    },
+                ),
+                ToolCall(
+                    id="c13",
+                    name="call_discoverable_agent_tool",
+                    arguments={
+                        "agent_tool_name": "file_unauthorized_dispute",
+                        "arguments": {
+                            "user_id": "cust_daniel_003",
+                            "transaction_id": "tx_deb_202",
+                            "reason": "Customer did not authorize $312.40 charge",
+                        },
+                    },
+                ),
+            )
+        ),
+        _resp(
+            tool_calls=(
+                ToolCall(
+                    id="c14",
+                    name="call_discoverable_agent_tool",
+                    arguments={
+                        "agent_tool_name": "order_replacement_card",
+                        "arguments": {
+                            "user_id": "cust_daniel_003",
+                            "card_id": "card_deb_3104",
+                            "shipping_speed": "standard",
+                        },
+                    },
+                ),
+                ToolCall(
+                    id="c15",
+                    name="call_discoverable_agent_tool",
+                    arguments={
+                        "agent_tool_name": "apply_provisional_credit",
+                        "arguments": {
+                            "user_id": "cust_daniel_003",
+                            "transaction_id": "tx_deb_202",
+                            "amount_usd": 312.40,
+                            "reason": "Eligible unauthorized merchant dispute",
+                        },
+                    },
+                ),
+            )
+        ),
+        _resp(
+            content=(
+                "Done! Your Emerald Debit Card is locked, a standard replacement is ordered, "
+                "your dispute is filed, and `$312.40` provisional credit has been applied."
+            )
+        ),
+    ]
+
+    app = create_app(
+        settings=_enabled_settings(),
+        llm_client_factory=lambda: _ScriptedLLMClient(list(script)),
+    )
+    client = TestClient(app)
+    headers = {"X-Sandbox-Passcode": "demo-passcode-123"}
+
+    created = client.post(
+        "/api/sandbox/sessions",
+        json={"scenario_id": "unauthorized_charge_replacement"},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    created_data = created.json()
+    sid = created_data["session_id"]
+    assert created_data["max_turns"] == 24
+    assert created_data["max_cost_usd"] == "0.25"
+    assert len(created_data["progressive_prompts"]) == 3
+
+    t1 = client.post(
+        f"/api/sandbox/sessions/{sid}/messages",
+        json={"message": created_data["progressive_prompts"][0]},
+        headers=headers,
+    )
+    assert t1.status_code == 200
+    assert "full name" in t1.json()["assistant_reply"].lower()
+    assert t1.json()["db_summary"]["users"][0]["verified"] is False
+
+    t2 = client.post(
+        f"/api/sandbox/sessions/{sid}/messages",
+        json={"message": created_data["progressive_prompts"][1]},
+        headers=headers,
+    )
+    assert t2.status_code == 200
+    t2_data = t2.json()
+    assert t2_data["db_summary"]["users"][0]["verified"] is True
+    assert any(tc["name"] == "call_discoverable_agent_tool" for tc in t2_data["turn_tool_calls"])
+
+    t3 = client.post(
+        f"/api/sandbox/sessions/{sid}/messages",
+        json={"message": created_data["progressive_prompts"][2]},
+        headers=headers,
+    )
+    assert t3.status_code == 200
+    t3_data = t3.json()
+    debit_card = next(c for c in t3_data["db_summary"]["cards"] if c["card_id"] == "card_deb_3104")
+    assert debit_card["status"] == "locked"
+    assert debit_card["replacement_ordered"] is True
+    assert t3_data["db_summary"]["disputes_count"] == 1
+    assert t3_data["db_summary"]["replacement_orders_count"] == 1
+    assert t3_data["db_summary"]["provisional_credits_total_usd"] == 312.4
+
+    reset_data = client.post(f"/api/sandbox/sessions/{sid}/reset", headers=headers).json()
+    assert reset_data["db_summary"]["disputes_count"] == 0
+    assert reset_data["db_summary"]["provisional_credits_total_usd"] == 0.0
+    assert reset_data["db_summary"]["cards"][0]["status"] == "active"
