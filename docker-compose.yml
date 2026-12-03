@@ -1,0 +1,12 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "7860:7860"
+    environment:
+      PORT: "7860"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      SANDBOX_ACCESS_CODE: "${SANDBOX_ACCESS_CODE:-}"
+    restart: unless-stopped

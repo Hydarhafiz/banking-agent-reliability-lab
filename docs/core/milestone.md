@@ -48,9 +48,9 @@
 
 ### `M4-3`: Docker, Hugging Face Spaces Packaging & GitHub Actions CI
 - **Type:** `build`
-- **Status:** `pending`
+- **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Production-ready slim non-root `Dockerfile` (`PORT=7860`, zero `tau2-bench` or `artifacts/`), `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml`, and `docs/deployment_hf_spaces.md` verified via local uvicorn smoke check and CI/Docker config validation.
+- **Outcome:** Added slim non-root `Dockerfile` (`uid 1000`, `PORT=7860`, `--no-default-groups` excluding `tau2-bench`), `.dockerignore`, `docker-compose.yml`, `.env.example` placeholder for `SANDBOX_ACCESS_CODE`, `.github/workflows/ci.yml`, `docs/deployment_hf_spaces.md`, and `tests/test_packaging_and_ci.py`; verified slim runtime install (`56` packages, zero `tau2`), local FastAPI server startup (`200 OK` on `/`, `/health`, `/api/replays`, `/api/replays/task_015`, `/api/sandbox/scenarios`), `ruff`, and `52/52` `pytest` pass (Docker CLI not installed in local host environment).
 - **Scope:**
   - Add `Dockerfile`, `.dockerignore`, and `docker-compose.yml` installing only core `agent_core` + `web_app` runtime dependencies as UID `1000` non-root user listening on `${PORT:-7860}`.
   - Add `.github/workflows/ci.yml` running `uv sync`, `uv run ruff format --check src tests`, `uv run ruff check src tests`, and `uv run pytest -v` on push/PR to `main`.
