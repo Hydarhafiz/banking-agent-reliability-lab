@@ -4,8 +4,8 @@
   "task_id": "task_015",
   "trial_idx": 0,
   "tag": "Retrieval Win",
-  "title": "Dense Retrieval Finds Platinum Referral Policy",
-  "summary": "BM25 missed the Platinum Rewards Card referral requirement in all 4 H0 trials (0/4). Dense retrieval (qwen_embeddings) hit 100% required-document recall and solved all 4 H2 trials (4/4) at lower cost.",
+  "title": "Semantic Search Finds the Missing Referral Policy",
+  "summary": "Keyword search missed the Platinum Rewards referral rule in all 4 baseline runs (0/4). Upgraded semantic search located 100% of required policy documents and solved every trial (4/4) at lower API cost.",
   "aggregate_task_record": {
     "h0_passes_of_4": 0,
     "h2_passes_of_4": 4,

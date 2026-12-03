@@ -2,10 +2,12 @@
   "use strict";
 
   const state = {
+    activeTab: "overview",
     manifest: null,
     activeScenarioId: null,
     activeScenarioDetail: null,
-    scrubberStep: null, // null = show all
+    keyMomentsOnly: true,
+    scrubberStep: null, // null = show all in active mode
     sandboxScenarios: [],
     sandboxEnabled: false,
     sandboxSessionId: null,
@@ -28,11 +30,15 @@
   }
 
   function switchTab(tabName) {
-    const isReplay = tabName === "replay";
-    document.getElementById("tab-btn-replay").classList.toggle("active", isReplay);
-    document.getElementById("tab-btn-sandbox").classList.toggle("active", !isReplay);
-    document.getElementById("tab-replay").hidden = !isReplay;
-    document.getElementById("tab-sandbox").hidden = isReplay;
+    state.activeTab = tabName;
+    const tabs = ["overview", "replays", "sandbox"];
+    tabs.forEach((name) => {
+      const btn = document.getElementById("tab-btn-" + name);
+      const panel = document.getElementById("tab-" + name);
+      const isCurrent = name === tabName;
+      btn.classList.toggle("active", isCurrent);
+      panel.hidden = !isCurrent;
+    });
   }
 
   async function loadHealth() {
@@ -41,9 +47,9 @@
       const resp = await fetch("/health");
       const data = await resp.json();
       pill.textContent =
-        "agent_core " + data.agent_core_version + " · " + data.replay_scenarios_loaded + " replays";
+        "Frozen core · " + data.replay_scenarios_loaded + " replays ready";
     } catch (_err) {
-      pill.textContent = "Health check unavailable";
+      pill.textContent = "Status unavailable";
     }
   }
 
@@ -54,9 +60,11 @@
       const manifest = await resp.json();
       state.manifest = manifest;
       if (manifest.evaluation_scope && manifest.evaluation_scope.disclaimer) {
-        document.getElementById("eval-disclaimer").textContent =
-          manifest.evaluation_scope.disclaimer +
-          " Public Trace Replay runs at $0 API cost from static sanitized JSON bundles.";
+        const note = document.getElementById("overview-scope-note");
+        if (note) {
+          note.textContent =
+            "Evaluated on a locked 30-task held-out banking subset (not an official full-benchmark leaderboard submission). Public Trace Replays run at $0 live API cost.";
+        }
       }
       renderScenarioCards(manifest.scenarios || []);
       if (manifest.scenarios && manifest.scenarios.length > 0) {
@@ -64,7 +72,7 @@
       }
     } catch (_err) {
       clear(container);
-      container.appendChild(el("div", "loading-box", "Failed to load replay manifest."));
+      container.appendChild(el("div", "loading-box", "Failed to load replay scenarios."));
     }
   }
 
@@ -88,14 +96,20 @@
 
       const top = el("div", "scenario-card-top");
       top.appendChild(el("span", tagClass(sc.tag), sc.tag));
-      top.appendChild(el("span", "scenario-card-scores", sc.task_id + " (trial " + sc.trial_idx + ")"));
+      top.appendChild(
+        el("span", "scenario-task-meta", sc.task_id + " · Trial " + sc.trial_idx)
+      );
       card.appendChild(top);
       card.appendChild(el("h3", "", sc.title));
       card.appendChild(
         el(
           "div",
           "scenario-card-scores",
-          "H0: " + sc.h0_passes_of_4 + "/4 → H2: " + sc.h2_passes_of_4 + "/4"
+          "Standard AI: " +
+            sc.h0_passes_of_4 +
+            "/4 passed → Upgraded AI: " +
+            sc.h2_passes_of_4 +
+            "/4 passed"
         )
       );
       card.addEventListener("click", () => selectReplayScenario(sc.scenario_id));
@@ -112,21 +126,33 @@
 
     const resp = await fetch("/api/replays/" + encodeURIComponent(scenarioId));
     if (!resp.ok) return;
-    const detail = await resp.json();
-    state.activeScenarioDetail = detail;
+    state.activeScenarioDetail = await resp.json();
     renderScenarioDetail();
+  }
+
+  function formatSafetyChecksMetric(arm) {
+    if (!arm.guardrails_enabled) {
+      return "Off";
+    }
+    if (arm.guard_triggers_count === 0) {
+      return "0 needed";
+    }
+    return arm.guard_triggers_recovered + "/" + arm.guard_triggers_count + " fixed";
   }
 
   function renderArmMetrics(containerId, arm) {
     const box = document.getElementById(containerId);
     clear(box);
     const items = [
-      ["Action Comp.*", arm.action_completion_pct !== null ? arm.action_completion_pct + "%" : "N/A"],
-      ["Doc Recall", arm.doc_recall_pct !== null ? arm.doc_recall_pct + "%" : "N/A"],
-      ["Guard Triggers", arm.guard_triggers_recovered + "/" + arm.guard_triggers_count],
-      ["Agent Turns", String(arm.agent_turns)],
-      ["Latency", arm.latency_s + "s"],
-      ["Billed Cost", "$" + Number(arm.actual_billed_cost_usd).toFixed(4)],
+      ["Outcome", arm.passed ? "PASS" : "FAIL"],
+      [
+        "Policies Found",
+        arm.doc_recall_pct !== null ? arm.doc_recall_pct + "%" : "N/A",
+      ],
+      ["Safety Checks", formatSafetyChecksMetric(arm)],
+      ["Turns", String(arm.agent_turns)],
+      ["Time", arm.latency_s + "s"],
+      ["Cost", "$" + Number(arm.actual_billed_cost_usd).toFixed(4)],
     ];
     items.forEach(([label, val]) => {
       const cell = el("div", "metric-cell");
@@ -140,10 +166,12 @@
     const strip = document.getElementById(containerId);
     clear(strip);
     const triggers = arm.guard_triggers || [];
+    if (!arm.guardrails_enabled) {
+      strip.textContent = "Safety Guardrails OFF (unguarded baseline)";
+      return;
+    }
     if (triggers.length === 0) {
-      strip.textContent = arm.guardrails_enabled
-        ? "Guardrails ON · 0 interceptions needed in this trial"
-        : "Guardrails OFF (Unguarded baseline)";
+      strip.textContent = "Safety Guardrails ON · No invalid tool calls needed blocking";
       return;
     }
     const counts = {};
@@ -154,7 +182,7 @@
       .map(([k, v]) => v + "× " + k)
       .join(", ");
     strip.textContent =
-      "Guardrail Recoveries (" +
+      "Caught & Fixed (" +
       arm.guard_triggers_recovered +
       "/" +
       triggers.length +
@@ -201,7 +229,21 @@
     return Math.min(turns.length, Math.max(0, guard.turn - 1));
   }
 
-  function buildTimelineEntries(arm) {
+  function isKeyMomentTurn(turn) {
+    if (turn.role === "user") return true;
+    if (turn.role === "assistant") return true;
+    if (turn.role === "tool") {
+      const isError = (turn.content || "").trim().startsWith("Error:");
+      const isSearch =
+        turn.tool_name === "KB_search" ||
+        turn.tool_name === "grep" ||
+        (turn.retrieved_doc_ids && turn.retrieved_doc_ids.length > 0);
+      return isError || isSearch;
+    }
+    return false;
+  }
+
+  function buildTimelineEntries(arm, keyMomentsOnly) {
     const turns = arm.turns || [];
     const guards = arm.guard_triggers || [];
     const guardsByIndex = new Map();
@@ -216,12 +258,27 @@
       if (guardsByIndex.has(i)) {
         guardsByIndex.get(i).forEach((g) => entries.push({ kind: "guard", guard: g }));
       }
-      entries.push({ kind: "turn", turn: turns[i] });
+      if (!keyMomentsOnly || isKeyMomentTurn(turns[i])) {
+        entries.push({ kind: "turn", turn: turns[i] });
+      }
     }
     if (guardsByIndex.has(turns.length)) {
       guardsByIndex.get(turns.length).forEach((g) => entries.push({ kind: "guard", guard: g }));
     }
     return entries;
+  }
+
+  function friendlyRoleLabel(turn) {
+    if (turn.role === "user") return "Customer";
+    if (turn.role === "assistant") {
+      return turn.tool_calls && turn.tool_calls.length > 0
+        ? "AI Action"
+        : "AI Reply";
+    }
+    if (turn.role === "tool") {
+      return turn.tool_name ? "Tool Result · " + turn.tool_name : "Tool Result";
+    }
+    return turn.role;
   }
 
   function renderTimeline(containerId, entries, maxEntries) {
@@ -234,9 +291,9 @@
       if (item.kind === "guard") {
         const g = item.guard;
         const card = el("div", "guard-card");
-        const status = g.recovered ? "Recovered in-turn ✓" : "Unrecovered";
+        const status = g.recovered ? "Caught & Fixed in-turn ✓" : "Blocked (unrecovered)";
         card.appendChild(
-          el("div", "guard-card-title", "Guardrail Intercept → Recovery (" + g.guard_type + ")")
+          el("div", "guard-card-title", "Guardrail Caught & Fixed · " + g.guard_type)
         );
         card.appendChild(
           el(
@@ -252,9 +309,7 @@
       const t = item.turn;
       const card = el("div", "turn-card role-" + t.role);
       const head = el("div", "turn-head");
-      const roleLabel =
-        t.role === "tool" && t.tool_name ? "tool · " + t.tool_name : t.role;
-      head.appendChild(el("span", "", roleLabel));
+      head.appendChild(el("span", "", friendlyRoleLabel(t)));
       head.appendChild(el("span", "", "step " + t.step_idx));
       card.appendChild(head);
 
@@ -265,24 +320,43 @@
             .map(([k, v]) => k + "=" + JSON.stringify(v))
             .join(", ");
           tcList.appendChild(
-            el("span", "tool-badge", tc.name + "(" + argPreview.slice(0, 110) + ")")
+            el("span", "tool-badge", tc.name + "(" + argPreview.slice(0, 100) + ")")
           );
         });
         card.appendChild(tcList);
       }
 
-      if (t.retrieved_doc_ids && t.retrieved_doc_ids.length > 0) {
-        const docList = el("div", "tool-badge-list");
-        t.retrieved_doc_ids.forEach((docId) => {
-          docList.appendChild(el("span", "doc-badge", "ID: " + docId));
-        });
-        card.appendChild(docList);
+      if (t.role === "tool") {
+        if (t.tool_summary) {
+          card.appendChild(el("div", "turn-body", t.tool_summary));
+        }
+        if (t.retrieved_doc_ids && t.retrieved_doc_ids.length > 0) {
+          const details = document.createElement("details");
+          details.className = "doc-collapse";
+          const summary = el(
+            "summary",
+            "",
+            "Found " + t.retrieved_doc_ids.length + " policy document(s) — Show IDs"
+          );
+          details.appendChild(summary);
+          const docList = el("div", "tool-badge-list");
+          t.retrieved_doc_ids.forEach((docId) => {
+            docList.appendChild(el("span", "doc-badge", docId));
+          });
+          details.appendChild(docList);
+          card.appendChild(details);
+        }
+        if (t.content && (!state.keyMomentsOnly || t.content.trim().startsWith("Error:"))) {
+          const rawDetails = document.createElement("details");
+          rawDetails.className = "raw-tool-collapse";
+          rawDetails.appendChild(el("summary", "", "Show raw tool output"));
+          rawDetails.appendChild(el("div", "turn-body", t.content));
+          card.appendChild(rawDetails);
+        }
+      } else if (t.content) {
+        card.appendChild(el("div", "turn-body", t.content));
       }
 
-      if (t.content) {
-        const text = t.role === "tool" && t.tool_summary ? t.tool_summary + "\n\n" + t.content : t.content;
-        card.appendChild(el("div", "turn-body", text));
-      }
       box.appendChild(card);
     }
   }
@@ -294,7 +368,7 @@
 
     const tagEl = document.getElementById("detail-tag");
     tagEl.className = tagClass(detail.tag);
-    tagEl.textContent = detail.tag + " · " + detail.task_id + " (trial " + detail.trial_idx + ")";
+    tagEl.textContent = detail.tag + " · " + detail.task_id + " (Trial " + detail.trial_idx + ")";
     document.getElementById("detail-title").textContent = detail.title;
     document.getElementById("detail-summary").textContent = detail.summary;
 
@@ -314,15 +388,18 @@
     renderGuardStrip("h0-guards", h0);
     renderGuardStrip("h2-guards", h2);
 
-    const h0Entries = buildTimelineEntries(h0);
-    const h2Entries = buildTimelineEntries(h2);
+    const h0Entries = buildTimelineEntries(h0, state.keyMomentsOnly);
+    const h2Entries = buildTimelineEntries(h2, state.keyMomentsOnly);
     const maxTotal = Math.max(h0Entries.length, h2Entries.length);
 
     if (state.scrubberStep !== null) {
       state.scrubberStep = Math.max(1, Math.min(state.scrubberStep, maxTotal));
     }
+    const modeLabel = state.keyMomentsOnly ? "Key Moments" : "All Steps";
     const statusText =
-      state.scrubberStep === null ? "All (" + maxTotal + ")" : "Step " + state.scrubberStep + " / " + maxTotal;
+      state.scrubberStep === null
+        ? modeLabel + " (" + maxTotal + ")"
+        : "Step " + state.scrubberStep + " / " + maxTotal;
     document.getElementById("scrubber-status").textContent = statusText;
 
     renderTimeline("h0-timeline", h0Entries, state.scrubberStep);
@@ -358,9 +435,11 @@
     const select = document.getElementById("sandbox-scenario");
     const sc = state.sandboxScenarios.find((item) => item.scenario_id === select.value);
     const hint = document.getElementById("sandbox-scenario-hint");
+    const expected = document.getElementById("sandbox-expected-outcome");
     if (sc) {
       state.sandboxSuggestedPrompt = sc.suggested_prompt;
-      hint.textContent = sc.subtitle + " (" + sc.policy_outcome + ")";
+      hint.textContent = sc.subtitle;
+      expected.textContent = sc.policy_outcome;
     }
   }
 
@@ -375,6 +454,97 @@
     }
   }
 
+  function renderReadableDbState(dbSummary) {
+    const box = document.getElementById("tel-db");
+    clear(box);
+    if (!dbSummary) {
+      box.appendChild(el("div", "tel-empty", "No active session."));
+      return;
+    }
+
+    (dbSummary.users || []).forEach((u) => {
+      const row = el("div", "tel-row");
+      row.appendChild(el("span", "", "Customer: " + u.name));
+      row.appendChild(
+        el(
+          "span",
+          "tel-pill " + (u.verified ? "ok" : "neutral"),
+          u.verified ? "Verified: Yes" : "Verified: No"
+        )
+      );
+      box.appendChild(row);
+    });
+
+    (dbSummary.cards || []).forEach((c) => {
+      const row = el("div", "tel-row");
+      row.appendChild(el("span", "", c.card_name));
+      row.appendChild(
+        el(
+          "span",
+          "tel-pill " + (c.fee_waived ? "ok" : "neutral"),
+          c.fee_waived ? "Fee Waived: Yes" : "Fee Waived: No"
+        )
+      );
+      box.appendChild(row);
+    });
+
+    const escRow = el("div", "tel-row");
+    escRow.appendChild(el("span", "", "Human Escalations Logged"));
+    const escCount = dbSummary.escalations_count || 0;
+    escRow.appendChild(
+      el("span", "tel-pill " + (escCount > 0 ? "ok" : "neutral"), String(escCount))
+    );
+    box.appendChild(escRow);
+  }
+
+  function renderReadableGuards(guards) {
+    const box = document.getElementById("tel-guards");
+    clear(box);
+    if (!guards || guards.length === 0) {
+      box.appendChild(el("div", "tel-empty", "No safety intercepts triggered yet."));
+      return;
+    }
+    guards.forEach((g) => {
+      const item = el("div", "tel-guard-item");
+      const head = el("div", "tel-tool-head");
+      head.appendChild(el("strong", "", g.guard_type));
+      head.appendChild(
+        el(
+          "span",
+          "tel-pill " + (g.recovered ? "ok" : "warn"),
+          g.recovered ? "Fixed ✓" : "Blocked"
+        )
+      );
+      item.appendChild(head);
+      item.appendChild(
+        el("div", "tel-tool-summary", g.tool_name + (g.detail ? " · " + g.detail : ""))
+      );
+      box.appendChild(item);
+    });
+  }
+
+  function renderReadableToolCalls(toolCalls) {
+    const box = document.getElementById("tel-tools");
+    clear(box);
+    if (!toolCalls || toolCalls.length === 0) {
+      box.appendChild(el("div", "tel-empty", "No tool calls executed yet."));
+      return;
+    }
+    toolCalls.forEach((tc) => {
+      const item = el("div", "tel-tool-item");
+      const head = el("div", "tel-tool-head");
+      head.appendChild(el("strong", "", tc.name));
+      head.appendChild(
+        el("span", "tel-pill " + (tc.is_error ? "err" : "ok"), tc.is_error ? "Error" : "OK")
+      );
+      item.appendChild(head);
+      if (tc.summary) {
+        item.appendChild(el("div", "tel-tool-summary", tc.summary));
+      }
+      box.appendChild(item);
+    });
+  }
+
   function renderSandboxState(snapshot) {
     document.getElementById("tel-turns").textContent =
       snapshot.turns_used + " / " + snapshot.max_turns;
@@ -383,20 +553,19 @@
     document.getElementById("tel-status").textContent =
       snapshot.stopped_reason || "active";
 
-    document.getElementById("tel-db").textContent = JSON.stringify(snapshot.db_summary, null, 2);
+    renderReadableDbState(snapshot.db_summary);
+    renderReadableGuards(snapshot.all_guard_triggers || []);
+    renderReadableToolCalls(snapshot.turn_tool_calls || []);
 
-    const guards = snapshot.all_guard_triggers || [];
-    document.getElementById("tel-guards").textContent =
-      guards.length === 0 ? "None triggered yet." : JSON.stringify(guards, null, 2);
-
-    if (snapshot.turn_tool_calls) {
-      document.getElementById("tel-tools").textContent =
-        snapshot.turn_tool_calls.length === 0
-          ? "No tool calls in last turn."
-          : JSON.stringify(snapshot.turn_tool_calls, null, 2);
-    } else {
-      document.getElementById("tel-tools").textContent = "Session ready.";
-    }
+    document.getElementById("tel-raw-json").textContent = JSON.stringify(
+      {
+        db_summary: snapshot.db_summary,
+        all_guard_triggers: snapshot.all_guard_triggers,
+        turn_tool_calls: snapshot.turn_tool_calls || [],
+      },
+      null,
+      2
+    );
 
     const chatWin = document.getElementById("sandbox-chat-window");
     clear(chatWin);
@@ -500,26 +669,36 @@
   }
 
   function wireEvents() {
-    document.getElementById("tab-btn-replay").addEventListener("click", () => switchTab("replay"));
+    document.getElementById("tab-btn-overview").addEventListener("click", () => switchTab("overview"));
+    document.getElementById("tab-btn-replays").addEventListener("click", () => switchTab("replays"));
     document.getElementById("tab-btn-sandbox").addEventListener("click", () => switchTab("sandbox"));
+    document.getElementById("btn-cta-replays").addEventListener("click", () => switchTab("replays"));
+
+    document.getElementById("btn-mode-key").addEventListener("click", () => {
+      state.keyMomentsOnly = true;
+      state.scrubberStep = null;
+      document.getElementById("btn-mode-key").classList.add("active");
+      document.getElementById("btn-mode-all").classList.remove("active");
+      renderScenarioDetail();
+    });
+
+    document.getElementById("btn-mode-all").addEventListener("click", () => {
+      state.keyMomentsOnly = false;
+      state.scrubberStep = null;
+      document.getElementById("btn-mode-all").classList.add("active");
+      document.getElementById("btn-mode-key").classList.remove("active");
+      renderScenarioDetail();
+    });
 
     document.getElementById("btn-prev-turn").addEventListener("click", () => {
       if (!state.activeScenarioDetail) return;
-      if (state.scrubberStep === null) {
-        state.scrubberStep = 1;
-      } else {
-        state.scrubberStep = Math.max(1, state.scrubberStep - 1);
-      }
+      state.scrubberStep = state.scrubberStep === null ? 1 : Math.max(1, state.scrubberStep - 1);
       renderScenarioDetail();
     });
 
     document.getElementById("btn-next-turn").addEventListener("click", () => {
       if (!state.activeScenarioDetail) return;
-      if (state.scrubberStep === null) {
-        state.scrubberStep = 1;
-      } else {
-        state.scrubberStep += 1;
-      }
+      state.scrubberStep = state.scrubberStep === null ? 1 : state.scrubberStep + 1;
       renderScenarioDetail();
     });
 

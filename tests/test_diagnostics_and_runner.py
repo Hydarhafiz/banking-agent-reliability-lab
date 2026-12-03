@@ -668,6 +668,27 @@ def test_runner_wires_orchestrator_max_steps_independently_from_max_turns(
             messages=[],
         )
 
+    class _FakeEnv:
+        def get_tools(self) -> list[Any]:
+            return []
+
+        def get_policy(self) -> str:
+            return "Policy"
+
+        def get_user_tools(self, include: Any = None) -> list[Any]:
+            return []
+
+    fake_task = SimpleNamespace(
+        id="task_034",
+        evaluation_criteria=None,
+        user_tools=None,
+        user_scenario="Customer scenario",
+    )
+    monkeypatch.setattr("tau2.domains.banking_knowledge.environment.get_tasks", lambda: [fake_task])
+    monkeypatch.setattr(
+        "tau2.domains.banking_knowledge.environment.get_environment",
+        lambda **kwargs: _FakeEnv(),
+    )
     monkeypatch.setattr("tau2.orchestrator.orchestrator.Orchestrator", _FakeOrchestrator)
     monkeypatch.setattr("tau2.runner.simulation.run_simulation", _fake_run_simulation)
 
@@ -940,6 +961,13 @@ def test_diagnostics_extracts_dense_and_grep_doc_recall_and_runner_task_isolatio
             messages=[],
         )
 
+    fake_task = SimpleNamespace(
+        id="task_034",
+        evaluation_criteria=None,
+        user_tools=None,
+        user_scenario="Customer scenario",
+    )
+    monkeypatch.setattr("tau2.domains.banking_knowledge.environment.get_tasks", lambda: [fake_task])
     monkeypatch.setattr(
         "tau2.domains.banking_knowledge.environment.get_environment", _fake_get_environment
     )

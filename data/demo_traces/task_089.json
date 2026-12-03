@@ -4,8 +4,8 @@
   "task_id": "task_089",
   "trial_idx": 2,
   "tag": "Guardrail Recovery",
-  "title": "Multi-Step Timestamp & Discoverable-Tool Recovery",
-  "summary": "H0 failed all 4 trials (0/4) on a multi-step debit card workflow. H2 intercepted a fabricated log_verification timestamp and two un-unlocked discoverable tool calls, recovered all 3 cleanly in-turn, and closed 2/4 trials.",
+  "title": "Safety Checks Catch Fabricated Time & Locked Tools",
+  "summary": "Standard AI failed all 4 runs (0/4) on this multi-step debit card case. Upgraded AI blocked a guessed verification timestamp and two un-unlocked tool calls, guided the model to self-correct all 3 in-turn, and solved the ticket.",
   "aggregate_task_record": {
     "h0_passes_of_4": 0,
     "h2_passes_of_4": 2,

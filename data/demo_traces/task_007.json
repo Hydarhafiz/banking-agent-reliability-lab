@@ -4,8 +4,8 @@
   "task_id": "task_007",
   "trial_idx": 2,
   "tag": "Honest Trade-Off",
-  "title": "Card Recommendation Variance Without Guard Triggers",
-  "summary": "Transparent regression case: zero guardrails fired in either arm, yet retrieval ranking differences led H2 to recommend a different card option (H0 3/4 vs H2 1/4).",
+  "title": "Card Recommendation Variance Without Guardrail Triggers",
+  "summary": "Transparent regression case: zero safety guardrails fired in either version, yet search ranking differences caused Upgraded AI to recommend a different card (1/4 vs 3/4).",
   "aggregate_task_record": {
     "h0_passes_of_4": 3,
     "h2_passes_of_4": 1,

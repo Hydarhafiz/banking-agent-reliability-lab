@@ -4,8 +4,8 @@
   "task_id": "task_080",
   "trial_idx": 1,
   "tag": "Honest Trade-Off",
-  "title": "40-Turn Cap Reached on Multi-Card Check",
-  "summary": "Transparent failure case: H2 recovered 5 tool-protocol mistakes and raised action completion from 52.9% to 79.4%, but the multi-card investigation still hit max_turns=40 (0/4 in both arms).",
+  "title": "Turn Limit Reached on Complex Multi-Card Case",
+  "summary": "Transparent failure case: Upgraded AI caught and fixed 5 tool-protocol mistakes, but checking multiple credit cards still hit the 40-turn limit before finishing.",
   "aggregate_task_record": {
     "h0_passes_of_4": 0,
     "h2_passes_of_4": 0,

@@ -79,6 +79,13 @@ def test_public_html_health_and_replay_endpoints_work_without_secrets() -> None:
     root = client.get("/")
     assert root.status_code == 200
     assert "Banking Agent Reliability Lab" in root.text
+    assert "Banking AI Support Agent" in root.text
+    assert "Overview" in root.text
+    assert "Side-by-Side Replays" in root.text
+    assert "Live Sandbox" in root.text
+    assert "Explore Side-by-Side Replays" in root.text
+    assert "Key Moments Only" in root.text
+    assert "Inspect Raw JSON State" in root.text
     assert "sk-or-v1" not in root.text
 
     health = client.get("/health")
@@ -116,7 +123,10 @@ def test_sandbox_returns_503_when_secrets_unset_and_401_on_bad_passcode() -> Non
     pub_scenarios = disabled_client.get("/api/sandbox/scenarios")
     assert pub_scenarios.status_code == 200
     assert pub_scenarios.json()["sandbox_enabled"] is False
-    assert len(pub_scenarios.json()["scenarios"]) == 2
+    scenarios_list = pub_scenarios.json()["scenarios"]
+    assert len(scenarios_list) == 2
+    assert scenarios_list[0]["policy_outcome"].startswith("Expected:")
+    assert scenarios_list[1]["policy_outcome"].startswith("Expected:")
 
     disabled_create = disabled_client.post(
         "/api/sandbox/sessions", json={"scenario_id": "fee_waiver"}

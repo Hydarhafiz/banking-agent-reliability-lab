@@ -4,8 +4,8 @@
   "task_id": "task_064",
   "trial_idx": 2,
   "tag": "Loop Breaker",
-  "title": "Search-Loop Cap Ends Costly Retries",
-  "summary": "H0 spiraled into repeated KB searches and cost $0.1811 in trial 2 while still failing (0/4). H2 triggered consecutive_search_cap to force action execution, passing at $0.0263 (-85.5% trial cost).",
+  "title": "Search-Loop Cap Stops Runaway Retries & Cuts Cost 85%",
+  "summary": "Standard AI spiraled into repeated policy searches and spent $0.1811 while still failing. Upgraded AI triggered consecutive_search_cap to break the loop, complete the account actions, and pass at $0.0263.",
   "aggregate_task_record": {
     "h0_passes_of_4": 0,
     "h2_passes_of_4": 1,

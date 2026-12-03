@@ -7,95 +7,161 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-top">
-      <div class="brand-block">
-        <div class="brand-eyebrow">tau2-bench v1.0.1 · banking_knowledge · Frozen agent_core</div>
-        <h1>Banking Agent Reliability Lab</h1>
-        <p class="subtitle">
-          Controlled comparison of an unguarded BM25 baseline (<code>H0</code>) against dense retrieval and deterministic Python guardrails (<code>H2</code>) across 240 held-out banking support simulations.
-        </p>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-title">Banking Agent Reliability Lab</span>
       </div>
-      <div class="header-actions">
+
+      <nav class="tab-nav" aria-label="Primary Views">
+        <button type="button" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
+          Overview
+        </button>
+        <button type="button" class="tab-btn" id="tab-btn-replays" data-tab="replays">
+          Side-by-Side Replays
+        </button>
+        <button type="button" class="tab-btn" id="tab-btn-sandbox" data-tab="sandbox">
+          Live Sandbox
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="mode-pill" id="health-pill">Checking runtime…</span>
         <a
           class="repo-link"
           href="https://github.com/Hydarhafiz/banking-agent-reliability-lab"
           target="_blank"
           rel="noopener noreferrer"
         >
-          GitHub Repository ↗
+          GitHub ↗
         </a>
-        <div class="mode-pill" id="health-pill">Checking runtime…</div>
       </div>
     </div>
-
-    <div class="container kpi-strip" id="kpi-strip">
-      <article class="kpi-card">
-        <div class="kpi-label">Rel. Pass^1 Lift</div>
-        <div class="kpi-value">+40%</div>
-        <div class="kpi-detail">12.50% → 17.50% (15/120 → 21/120)</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Guardrail Recoveries</div>
-        <div class="kpi-value">126/126</div>
-        <div class="kpi-detail">100% recovery · 0 false blocks</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Cost per Solved Ticket</div>
-        <div class="kpi-value">-48.1%</div>
-        <div class="kpi-detail">$0.3517 → $0.1824 USD billed</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Held-Out Evaluation Runs</div>
-        <div class="kpi-value">240</div>
-        <div class="kpi-detail">30 held-out tasks × 4 trials × 2 arms</div>
-      </article>
-    </div>
-
-    <div class="container">
-      <div class="disclaimer-bar" id="eval-disclaimer">
-        Evaluation Scope: Stratified 30-task <code>held_out</code> subset of <code>tau2-bench v1.0.1</code> (<code>banking_knowledge</code> domain, 97 total tasks). Controlled internal head-to-head comparison, not an official full-benchmark leaderboard score. Public Trace Replay runs at $0 API cost from static sanitized JSON bundles.
-      </div>
-    </div>
-
-    <nav class="container tab-nav" aria-label="Primary Views">
-      <button type="button" class="tab-btn active" id="tab-btn-replay" data-tab="replay">
-        Public Trace Replay ($0 API Cost)
-      </button>
-      <button type="button" class="tab-btn" id="tab-btn-sandbox" data-tab="sandbox">
-        Live Sandbox (Passcode-Locked)
-      </button>
-    </nav>
   </header>
 
   <main class="container main-content">
-    <!-- TAB 1: PUBLIC TRACE REPLAY -->
-    <section id="tab-replay" class="tab-panel active">
-      <div class="section-head">
+    <!-- TAB 1: OVERVIEW (DEFAULT ACTIVE TAB) -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="hero-card">
+        <div class="hero-eyebrow">Frozen Agent Core · 240 Unseen Test Simulations · $0 Replay Cost</div>
+        <h1>Banking AI Support Agent — Reliability &amp; Safety Lab</h1>
+        <p class="hero-subtitle">
+          Can an AI banking assistant search 698 policy documents and complete multi-step customer requests safely without guessing or wasting API budget?
+        </p>
+      </div>
+
+      <div class="kpi-strip">
+        <article class="kpi-card">
+          <div class="kpi-label">More Tickets Solved</div>
+          <div class="kpi-value">+40%</div>
+          <div class="kpi-detail">12.5% → 17.5% across 240 unseen test runs · 2× all-trial consistency</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Safe Tool Recovery</div>
+          <div class="kpi-value">100%</div>
+          <div class="kpi-detail">126 / 126 safety intercepts recovered · 0 false blocks</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Cost per Solved Ticket</div>
+          <div class="kpi-value">-48.1%</div>
+          <div class="kpi-detail">$0.35 → $0.18 actual billed API cost · 92% prompt caching</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Unseen Test Runs</div>
+          <div class="kpi-value">240</div>
+          <div class="kpi-detail">30 held-out banking scenarios × 4 trials × 2 system versions</div>
+        </article>
+      </div>
+
+      <div class="before-after-card">
+        <div class="ba-header">
+          <div>
+            <h2>Before vs. After: Why Guardrails + Semantic Search Matter</h2>
+            <p class="ba-sub">
+              Same base LLM (<code>Claude Haiku 5.5</code>), same 30 unseen banking scenarios, 4 trials each. Only retrieval and deterministic Python guardrails changed.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary btn-lg" id="btn-cta-replays">
+            Explore Side-by-Side Replays →
+          </button>
+        </div>
+
+        <div class="ba-grid">
+          <div class="ba-col ba-before">
+            <div class="ba-col-head">
+              <span class="ba-badge ba-badge-before">Before</span>
+              <div>
+                <h3>Standard AI <span class="subtle-code">H0</span></h3>
+                <div class="ba-col-meta">Keyword Search (BM25) · No Guardrails</div>
+              </div>
+            </div>
+            <ul class="ba-list">
+              <li><strong>15 / 120</strong> runs solved (<code>12.5%</code>; <code>1 / 30</code> solved all 4/4 trials)</li>
+              <li><strong>31</strong> invalid or un-unlocked tool-call failures leaked to the backend (<code>26</code> unknown + <code>5</code> un-unlocked)</li>
+              <li><strong>47</strong> missed customer verification timestamps (<code>log_verification</code>)</li>
+              <li><strong>$0.3517</strong> billed cost per solved ticket (<code>264</code> bloated 100k+ token turns)</li>
+            </ul>
+          </div>
+
+          <div class="ba-col ba-after">
+            <div class="ba-col-head">
+              <span class="ba-badge ba-badge-after">After</span>
+              <div>
+                <h3>Upgraded AI <span class="subtle-code">H2</span></h3>
+                <div class="ba-col-meta">Semantic Search (Qwen Embeddings) + Deterministic Python Guardrails</div>
+              </div>
+            </div>
+            <ul class="ba-list">
+              <li><strong>21 / 120</strong> runs solved (<code>17.5%</code>, <strong>+40%</strong> relative lift; <code>2 / 30</code> solved all 4/4 trials)</li>
+              <li><strong>0</strong> leaked invalid tool errors (<code>31 → 0</code>; <strong>126 / 126</strong> safety intercepts fixed in-turn)</li>
+              <li><strong>72% fewer</strong> verification timestamp misses (<code>47 → 13</code>; <code>39 / 39</code> timestamp guesses blocked &amp; grounded)</li>
+              <li><strong>$0.1824</strong> billed cost per solved ticket (<strong>-48.1%</strong>; <code>137</code> long-context turns)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <p class="scope-note" id="overview-scope-note">
+        Evaluated on a locked 30-task held-out banking subset (not an official full-benchmark leaderboard submission).
+      </p>
+    </section>
+
+    <!-- TAB 2: SIDE-BY-SIDE REPLAYS -->
+    <section id="tab-replays" class="tab-panel" hidden>
+      <div class="replays-top">
         <div>
-          <h2>Curated Held-Out Trace Replay (<code>H0</code> vs. <code>H2</code>)</h2>
+          <h2>Curated Side-by-Side Replays</h2>
           <p class="section-sub">
-            Select a held-out scenario below to inspect turn-by-turn tool protocol recovery, retrieval recall, and unit economics side-by-side.
+            Compare how the Standard AI and Upgraded AI handled the exact same unseen banking scenario—at $0 live API cost.
           </p>
         </div>
       </div>
 
       <div class="scenario-grid" id="replay-scenario-list">
-        <div class="loading-box">Loading curated M3 scenarios…</div>
+        <div class="loading-box">Loading curated scenarios…</div>
       </div>
 
       <div class="replay-detail" id="replay-detail" hidden>
-        <div class="replay-banner" id="replay-banner">
-          <div>
-            <span class="tag-pill" id="detail-tag">Tag</span>
+        <div class="what-happened-banner">
+          <div class="wh-copy">
+            <div class="wh-label-row">
+              <span class="tag-pill" id="detail-tag">Tag</span>
+              <span class="wh-eyebrow">What Happened?</span>
+            </div>
             <h3 id="detail-title">Scenario Title</h3>
             <p id="detail-summary"></p>
           </div>
-          <div class="scrubber-controls">
-            <button type="button" class="btn btn-secondary" id="btn-prev-turn">← Prev Turn</button>
-            <span class="scrubber-status" id="scrubber-status">All Turns</span>
-            <button type="button" class="btn btn-secondary" id="btn-next-turn">Next Turn →</button>
-            <button type="button" class="btn btn-primary" id="btn-show-all">Show All</button>
+          <div class="replay-toolbar">
+            <div class="view-mode-group" role="group" aria-label="Trace Detail Level">
+              <button type="button" class="mode-btn active" id="btn-mode-key">Key Moments Only</button>
+              <button type="button" class="mode-btn" id="btn-mode-all">All Steps</button>
+            </div>
+            <div class="scrubber-controls">
+              <button type="button" class="btn btn-secondary" id="btn-prev-turn">← Prev</button>
+              <span class="scrubber-status" id="scrubber-status">All</span>
+              <button type="button" class="btn btn-secondary" id="btn-next-turn">Next →</button>
+              <button type="button" class="btn btn-primary" id="btn-show-all">Show All</button>
+            </div>
           </div>
         </div>
 
@@ -103,8 +169,10 @@
           <div class="arm-column" id="arm-col-h0">
             <div class="arm-header arm-h0">
               <div>
-                <div class="arm-title">Baseline H0 — BM25, Unguarded</div>
-                <div class="arm-meta" id="h0-meta">bm25 · guardrails OFF</div>
+                <div class="arm-title">
+                  Standard AI (Keyword Search, No Guardrails) <span class="subtle-code">H0</span>
+                </div>
+                <div class="arm-meta">BM25 keyword retrieval · safety checks OFF</div>
               </div>
               <span class="outcome-badge" id="h0-badge">FAIL</span>
             </div>
@@ -116,8 +184,10 @@
           <div class="arm-column" id="arm-col-h2">
             <div class="arm-header arm-h2">
               <div>
-                <div class="arm-title">Candidate H2 — Dense + Guardrails</div>
-                <div class="arm-meta" id="h2-meta">qwen_embeddings · Python guardrails ON</div>
+                <div class="arm-title">
+                  Upgraded AI (Semantic Search + Guardrails) <span class="subtle-code">H2</span>
+                </div>
+                <div class="arm-meta">Semantic embeddings · deterministic Python guardrails ON</div>
               </div>
               <span class="outcome-badge" id="h2-badge">PASS</span>
             </div>
@@ -129,10 +199,10 @@
       </div>
     </section>
 
-    <!-- TAB 2: LIVE SANDBOX -->
+    <!-- TAB 3: LIVE SANDBOX -->
     <section id="tab-sandbox" class="tab-panel" hidden>
-      <div class="sandbox-notice" id="sandbox-notice">
-        <strong>Passcode-Protected Live Execution:</strong> Live Sandbox runs our frozen <code>src/agent_core/</code> agent (<code>H2</code> Python-only guardrails ON) over OpenRouter against resettable in-memory mock banking scenarios. Execution requires an operator passcode and enforces a 20 req/hr IP rate limit, 12-turn cap, and $0.10/session cost ceiling.
+      <div class="sandbox-notice">
+        <strong>Passcode-Protected Live Execution:</strong> Runs the frozen <code>src/agent_core/</code> agent (Upgraded <code>H2</code> Python guardrails ON) over OpenRouter against resettable synthetic banking scenarios. Protected by a 20 req/hr IP rate limit, 12-turn cap, and $0.10/session cost limit.
       </div>
 
       <div class="sandbox-disabled-banner" id="sandbox-disabled-banner" hidden></div>
@@ -159,11 +229,14 @@
             </div>
           </div>
 
-          <div class="scenario-hint" id="sandbox-scenario-hint"></div>
+          <div class="scenario-description-box">
+            <div class="scenario-hint" id="sandbox-scenario-hint"></div>
+            <div class="expected-outcome-pill" id="sandbox-expected-outcome"></div>
+          </div>
 
           <div class="chat-window" id="sandbox-chat-window">
             <div class="empty-chat">
-              Enter your passcode and click <strong>Start Session</strong> to test frozen <code>agent_core</code> guardrails live.
+              Enter your passcode and click <strong>Start Session</strong> to test live guardrail protection.
             </div>
           </div>
 
@@ -182,7 +255,7 @@
 
         <aside class="sandbox-telemetry card">
           <h3>Live Session Telemetry</h3>
-          <div class="telemetry-stats" id="telemetry-stats">
+          <div class="telemetry-stats">
             <div class="t-stat">
               <span class="t-label">Turns</span>
               <span class="t-val" id="tel-turns">0 / 12</span>
@@ -198,19 +271,30 @@
           </div>
 
           <div class="telemetry-section">
-            <h4>Mock Banking DB State</h4>
-            <div id="tel-db" class="telemetry-box">No active session.</div>
+            <h4>Account &amp; DB Status</h4>
+            <div id="tel-db" class="telemetry-cards">
+              <div class="tel-empty">Start a session to view customer &amp; account status.</div>
+            </div>
           </div>
 
           <div class="telemetry-section">
             <h4>Guardrail Intercepts (H2)</h4>
-            <div id="tel-guards" class="telemetry-box">None triggered yet.</div>
+            <div id="tel-guards" class="telemetry-cards">
+              <div class="tel-empty">No safety intercepts triggered yet.</div>
+            </div>
           </div>
 
           <div class="telemetry-section">
             <h4>Recent Tool Calls</h4>
-            <div id="tel-tools" class="telemetry-box">No tool calls yet.</div>
+            <div id="tel-tools" class="telemetry-cards">
+              <div class="tel-empty">No tool calls executed yet.</div>
+            </div>
           </div>
+
+          <details class="raw-json-details">
+            <summary>Inspect Raw JSON State &amp; Tool Payloads</summary>
+            <pre id="tel-raw-json" class="raw-json-pre">No active session.</pre>
+          </details>
         </aside>
       </div>
     </section>

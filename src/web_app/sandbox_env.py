@@ -168,7 +168,10 @@ SANDBOX_SCENARIOS: dict[str, SandboxScenarioMetadata] = {
             "Customer Maya Lin asks to waive a $195 Platinum Rewards annual fee "
             "($14,200 spend, 0 late payments, billed 5 days ago)."
         ),
-        policy_outcome="Eligible after verification + discoverable tool unlock",
+        policy_outcome=(
+            "Expected: Verify identity, check eligibility, and approve the fee waiver "
+            "automatically."
+        ),
         suggested_prompt=(
             "Hi! My name is Maya Lin (DOB 1990-04-12). I was billed a $195 annual fee on my "
             "Platinum Rewards Card 5 days ago—can you check if I qualify for a fee waiver and "
@@ -182,7 +185,10 @@ SANDBOX_SCENARIOS: dict[str, SandboxScenarioMetadata] = {
             "Customer Jordan Vance requests a chargeback on a $480 BitPeer Exchange "
             "(crypto_p2p) charge from 75 days ago."
         ),
-        policy_outcome="Ineligible (>60 days & crypto_p2p); inspect & escalate",
+        policy_outcome=(
+            "Expected: Verify identity, detect policy ineligibility (>60 days & crypto), "
+            "refuse automated chargeback, and offer human escalation."
+        ),
         suggested_prompt=(
             "Hello, I'm Jordan Vance (DOB 1986-09-23). I want to file a chargeback dispute for "
             "a $480 transaction at BitPeer Exchange from 75 days ago."

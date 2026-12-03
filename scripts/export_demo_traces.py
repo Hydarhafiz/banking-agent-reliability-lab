@@ -74,11 +74,11 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_015",
         trial_idx=0,
         tag="Retrieval Win",
-        title="Dense Retrieval Finds Platinum Referral Policy",
+        title="Semantic Search Finds the Missing Referral Policy",
         summary=(
-            "BM25 missed the Platinum Rewards Card referral requirement in all 4 H0 trials (0/4). "
-            "Dense retrieval (qwen_embeddings) hit 100% required-document recall and solved all 4 "
-            "H2 trials (4/4) at lower cost."
+            "Keyword search missed the Platinum Rewards referral rule in all 4 baseline runs "
+            "(0/4). Upgraded semantic search located 100% of required policy documents and solved "
+            "every trial (4/4) at lower API cost."
         ),
         h0_passes_of_4=0,
         h2_passes_of_4=4,
@@ -88,11 +88,11 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_089",
         trial_idx=2,
         tag="Guardrail Recovery",
-        title="Multi-Step Timestamp & Discoverable-Tool Recovery",
+        title="Safety Checks Catch Fabricated Time & Locked Tools",
         summary=(
-            "H0 failed all 4 trials (0/4) on a multi-step debit card workflow. H2 intercepted "
-            "a fabricated log_verification timestamp and two un-unlocked discoverable tool calls, "
-            "recovered all 3 cleanly in-turn, and closed 2/4 trials."
+            "Standard AI failed all 4 runs (0/4) on this multi-step debit card case. Upgraded AI "
+            "blocked a guessed verification timestamp and two un-unlocked tool calls, guided "
+            "the model to self-correct all 3 in-turn, and solved the ticket."
         ),
         h0_passes_of_4=0,
         h2_passes_of_4=2,
@@ -102,11 +102,11 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_064",
         trial_idx=2,
         tag="Loop Breaker",
-        title="Search-Loop Cap Ends Costly Retries",
+        title="Search-Loop Cap Stops Runaway Retries & Cuts Cost 85%",
         summary=(
-            "H0 spiraled into repeated KB searches and cost $0.1811 in trial 2 while still "
-            "failing (0/4). H2 triggered consecutive_search_cap to force action execution, "
-            "passing at $0.0263 (-85.5% trial cost)."
+            "Standard AI spiraled into repeated policy searches and spent $0.1811 while still "
+            "failing. Upgraded AI triggered consecutive_search_cap to break the loop, complete "
+            "the account actions, and pass at $0.0263."
         ),
         h0_passes_of_4=0,
         h2_passes_of_4=1,
@@ -116,11 +116,10 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_080",
         trial_idx=1,
         tag="Honest Trade-Off",
-        title="40-Turn Cap Reached on Multi-Card Check",
+        title="Turn Limit Reached on Complex Multi-Card Case",
         summary=(
-            "Transparent failure case: H2 recovered 5 tool-protocol mistakes and raised action "
-            "completion from 52.9% to 79.4%, but the multi-card investigation still hit "
-            "max_turns=40 (0/4 in both arms)."
+            "Transparent failure case: Upgraded AI caught and fixed 5 tool-protocol mistakes, "
+            "but checking multiple credit cards still hit the 40-turn limit before finishing."
         ),
         h0_passes_of_4=0,
         h2_passes_of_4=0,
@@ -130,10 +129,11 @@ CURATED_SCENARIOS: tuple[CuratedScenarioSpec, ...] = (
         task_id="task_007",
         trial_idx=2,
         tag="Honest Trade-Off",
-        title="Card Recommendation Variance Without Guard Triggers",
+        title="Card Recommendation Variance Without Guardrail Triggers",
         summary=(
-            "Transparent regression case: zero guardrails fired in either arm, yet retrieval "
-            "ranking differences led H2 to recommend a different card option (H0 3/4 vs H2 1/4)."
+            "Transparent regression case: zero safety guardrails fired in either version, yet "
+            "search ranking differences caused Upgraded AI to recommend a different card "
+            "(1/4 vs 3/4)."
         ),
         h0_passes_of_4=3,
         h2_passes_of_4=1,
