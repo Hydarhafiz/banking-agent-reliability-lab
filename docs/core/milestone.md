@@ -1,60 +1,70 @@
-# Active Milestone — `milestone-3`
+# Active Milestone — `milestone-4`
 
-**Title:** Frozen Held-Out Evaluation (`H0` vs. `H2`, 30 Tasks × 4 Trials) & Portfolio Case Study  
-**Status:** `done`  
+**Title:** FastAPI Public Trace Replay, Passcode-Locked Live Sandbox, CI & Hugging Face Spaces Docker Packaging  
+**Status:** `in_progress`  
 **Admitted Quality Commands:**
 - `uv run ruff format --check src tests`
 - `uv run ruff check src tests`
 - `uv run pytest -v`
 
-## Strict M3 Scientific Rules
-1. **100% Frozen `src/agent_core/`:** Do NOT edit any file inside `src/agent_core/` (no prompt tweaks, no guardrail regex tweaks—document edge cases like prose `"now"` timestamps as known limitations). Record the exact git SHA of `src/agent_core/` (`d5a87ac4123ca7dabf73c2069d636ea63145ff92` tree SHA / `d428b861dc676d6d1581a105c0bea62e1`... verified via `git`) in both M3 manifests.
-2. **Explicit, Audited Held-Out Firewall Unlock:**
-   - Keep `HeldOutFirewallError` enabled by default across `splits.py`, `config.py`, `runner.py`, and `diagnostics.py` so accidental dev/tuning commands still fail safely.
-   - Require BOTH `allow_held_out_eval: true` in frozen M3 configs only AND `--confirm-frozen-held-out-eval` CLI flag to execute or analyze `split="held_out"`.
-   - Never tune or re-run after inspecting `held_out` failures. M3 is a single frozen evaluation.
-3. **Trial-Level Resumability & Budget Safety:**
-   - Multi-trial runs (`num_trials=4`) use deterministic per-trial seeds (`seed + trial_idx`: `42, 43, 44, 45`), persist per-trial traces (`traces/{task_id}__trial_{trial_idx}.json`), and resume cleanly at `(task_id, trial_idx)` granularity via `--resume-dir`.
-   - Verify `ensure_qwen_embeddings_cache` hits `data/.embeddings_cache/` with zero unnecessary re-indexing before launching `H2`.
-   - Enforce `max_run_cost_usd = "5.00"` initially per arm (updated for `H0` to `"6.00"` after `H0` reached `$5.006057` at `110/120` due to `21` `>=100k` long-context runs, with user approval; `H2` remains `"5.00"`).
-   - Keep `tests/test_architecture_boundary.py` passing.
+## Strict M4 Architectural & Safety Rules
+1. **Keep `src/agent_core/` Frozen & Pure:** Do NOT edit any file inside `src/agent_core/`. Reuse `BaselineBankingAgent`, `LiteLLMClient`, and `AgentFeatureConfig` directly inside the Live Sandbox. Extend `tests/test_architecture_boundary.py` so both `src/agent_core/` and `src/web_app/` have zero `tau2` or `eval_harness` imports.
+2. **Zero Runtime API Cost for Public Visitors:** The Public Trace Replay tab serves exclusively from committed sanitized JSON files under `data/demo_traces/`—never calling OpenRouter.
+3. **Strict Secret & Budget Safety on Live Sandbox:**
+   - Never hardcode `OPENROUTER_API_KEY` or `SANDBOX_ACCESS_CODE` in code or frontend JS.
+   - Verify `X-Sandbox-Passcode` server-side using `hmac.compare_digest`. Return `503` with a clear disabled message on sandbox endpoints when `SANDBOX_ACCESS_CODE` or `OPENROUTER_API_KEY` is unset, while keeping Trace Replay and `/health` 100% functional.
+   - Enforce per-IP sliding-window rate limiting (`20` sandbox requests/hour) and hard per-session caps (`max_turns=12`, `max_session_cost_usd=0.10`, in-memory session TTL cleanup).
+4. **Offline Verification Only:** All M4 `pytest` tests verify routes, tool execution, guardrail recovery, passcode auth, disabled `503`, rate limits, and `$0.10` cost caps using mocked LLM clients with zero live OpenRouter calls.
 
 ---
 
 ## Feature Contracts
 
-### `M3-1`: Frozen Held-Out Plumbing, Multi-Trial Resumability, Extended Diagnostics & M3 Configs
+### `M4-1`: Curated Sanitized M3 Trace Replay Bundle & Exporter
 - **Type:** `build`
 - **Status:** `done`
 - **Route:** `["builder-executor", "tdd-loop"]`
-- **Outcome:** Added audited held-out unlock (`allow_held_out_eval: true` + `--confirm-frozen-held-out-eval`) while preserving `HeldOutFirewallError` by default across `splits.py`, `config.py`, `runner.py`, and `diagnostics.py`; upgraded `manifest.py` and `runner.py` for deterministic per-trial seeds (`seed + trial_idx`), per-trial traces (`traces/{task_id}__trial_{trial_idx}.json`), `(task_id, trial_idx)` resumability via `--resume-dir`, and `src/agent_core/` git SHA provenance; extended `diagnostics.py` with `pass^1`..`pass^4`, `at_least_1_of_4`, 95% Wilson CIs, `reward_basis` breakdown, expected-action completion rate (internal diagnostic metric), execution hygiene, guardrail trigger/recovery/unrecovered tracking, latency/cache/long-context, mean/successful simulation cost, and `--compare-run-dir`; added frozen configs `configs/m3_held_out_h{0_baseline,2_dense_guarded}.json` (`max_run_cost_usd="5.00"`). Verified zero `src/agent_core/` changes, `ruff format --check src tests`, `ruff check src tests`, and `42/42` offline `pytest` pass.
+- **Outcome:** Implemented `scripts/export_demo_traces.py` and exported 5 sanitized paired M3 `held_out` trace bundles (`task_015`, `task_089`, `task_064`, `task_080`, `task_007`) plus `data/demo_traces/manifest.json` (`532 KB` total) with verified M3 headline KPIs, action completion %, doc recall %, guardrail triggers/recoveries, latency, and billed cost; added `tests/test_demo_traces.py` verifying schema completeness and zero leaked paths/secrets (`44/44` `pytest` pass, `ruff` clean).
 - **Scope:**
-  - Upgrade `splits.py`, `config.py`, `manifest.py`, and `runner.py` to support explicit audited `held_out` unlock (`allow_held_out_eval: true` in frozen M3 configs only + `--confirm-frozen-held-out-eval`), `src/agent_core/` git SHA provenance in `RunManifest`, deterministic per-trial seeds (`seed + trial_idx`), per-trial trace files (`traces/{task_id}__trial_{trial_idx}.json`), and `(task_id, trial_idx)` resumability via `--resume-dir`.
-  - Extend `diagnostics.py` (with `--confirm-frozen-held-out-eval` and `--compare-run-dir`) to compute multi-trial `pass^1`..`pass^4` (`tau2-bench` combinatorial formula), `at_least_1_of_4`, 95% Wilson CIs for `pass^1` and `pass^4`, paired task-level comparison (`H0` vs. `H2`), `reward_basis` (`DB` vs. `ACTION`) outcome breakdown, mean/median expected-action completion rate (clearly labeled internal diagnostic metric, NOT a pass score), simulation-level execution hygiene & guardrail trigger/recovery/unrecovered metrics, macro/micro doc recall, latency/tokens/cache/long-context metrics, mean cost per attempted simulation, and actual cost per successful simulation.
-  - Add frozen configs `configs/m3_held_out_h0_baseline.json` and `configs/m3_held_out_h2_dense_guarded.json` (`split="held_out"`, `num_trials=4`, `seed=42`, `max_run_cost_usd="5.00"`, `allow_held_out_eval=true`).
-  - Add comprehensive offline `pytest` tests covering firewall default-block & explicit unlock, `(task_id, trial_idx)` seeding & resumability, `pass^1`..`pass^4`, `at_least_1_of_4`, Wilson CI, partial action completion rate, cost-per-successful-simulation math, and M3 config parity.
-- **Non-Goals:** Zero changes inside `src/agent_core/` or `vendor/tau2-bench/`; no live API calls in `M3-1`.
-- **Acceptance Criteria:** `M3-1-01` (firewall blocks by default and unlocks only with both config `allow_held_out_eval=true` and CLI `--confirm-frozen-held-out-eval`), `M3-1-02` (multi-trial deterministic seeding `42..45`, per-trial trace persistence, and `(task_id, trial_idx)` resumability), `M3-1-03` (`diagnostics.py` computes all 4 multi-trial metric groups accurately), `M3-1-04` (`ruff format --check src tests`, `ruff check src tests`, and `pytest -v` including `test_architecture_boundary.py` pass with zero `src/agent_core/` edits).
-- **Durable Evidence:** Updated `src/eval_harness/{splits,config,manifest,runner,diagnostics}.py`, `configs/m3_held_out_h{0_baseline,2_dense_guarded}.json`, `tests/test_{budget_and_config,diagnostics_and_runner,task_splits}.py`, `docs/core/{milestone,roadmap}.md`.
+  - Create `scripts/export_demo_traces.py` reading local `artifacts/runs/m3_held_out_h0_baseline` and `artifacts/runs/m3_held_out_h2_dense_guarded` traces plus `vendor/tau2-bench` task definitions (`required_documents`) to produce `data/demo_traces/manifest.json` and per-scenario paired trace JSONs.
+  - Add offline `pytest` coverage (`tests/test_demo_traces.py`) validating manifest KPIs, schema completeness, absence of leaked local paths/secrets, and compact payload bounds.
+- **Non-Goals:** No changes to `src/agent_core/` or `src/eval_harness/`; no live API calls.
+- **Acceptance Criteria:** `M4-1-01` (5 paired M3 scenarios exported with verified `H0` vs `H2` metrics and KPIs), `M4-1-02` (zero local paths, env vars, or oversized raw blobs in `data/demo_traces/`), `M4-1-03` (`ruff` and `pytest -v` green).
+- **Durable Evidence:** `scripts/export_demo_traces.py`, `data/demo_traces/*.json`, `tests/test_demo_traces.py`, `docs/core/milestone.md`.
 
-### `M3-2`: Frozen Held-Out Execution (`H0` vs. `H2`, 30 Tasks × 4 Trials) & Portfolio Case Study
-- **Type:** `verification-only`
-- **Status:** `done`
-- **Route:** `["tdd-loop"]`
-- **Outcome:** Verified `ensure_qwen_embeddings_cache` disk hit (`698` docs, `$0`) and `--check-models-only`; executed frozen `H0` (`120/120` clean after raising cap to `$6.00` with user approval and `--resume-dir`, `15/120` [`12.50%`] `pass^1`, `1/30` [`3.33%`] `pass^4`, `$5.274780` manifest / `$5.473458` incl. retries, `$0.351652` per success) and frozen `H2` (`120/120` in one pass with `0` errors, `21/120` [`17.50%`] `pass^1`, `2/30` [`6.67%`] `pass^4`, `10/30` [`33.33%`] `>=1/4`, `126/126` [`100.0%`] guard recoveries with `0` false blocks, `0/0` leaked direct/un-unlocked errors, `$3.829694` billed, `$0.182366` per success [`-48.1%`]); published [`docs/m3_held_out_evaluation.md`](../m3_held_out_evaluation.md) and sanitized sample manifests under `artifacts/samples/`.
+### `M4-2`: FastAPI Backend, Passcode-Locked Live Sandbox & Built-In Web UI
+- **Type:** `build`
+- **Status:** `pending`
+- **Route:** `["builder-executor", "tdd-loop"]`
+- **Outcome:** Modular FastAPI application (`src/web_app/`) serving a responsive single-page HTML/CSS/JS UI (`src/web_app/static/`), public `/health` + `/api/replays` endpoints ($0 API cost), and passcode-locked Live Sandbox endpoints backed by 2 resettable synthetic in-memory banking scenarios wired directly into frozen `BaselineBankingAgent` (`H2` Python-only guardrails ON).
 - **Scope:**
-  - Verify `ensure_qwen_embeddings_cache` cache hit (`cache_hit=True`) and `--check-models-only` without spending tokens.
-  - Execute `configs/m3_held_out_h0_baseline.json` (`120` simulations) and then `configs/m3_held_out_h2_dense_guarded.json` (`120` simulations) in order, using `--confirm-frozen-held-out-eval` and `--resume-dir` on any transient HTTP/429 errors until all `120` simulations per arm are accounted for.
-  - Run offline `diagnostics.py --confirm-frozen-held-out-eval` comparing `H0` vs. `H2`.
-  - Publish portfolio case study `docs/m3_held_out_evaluation.md` and sanitized sample manifests under `artifacts/samples/`.
-- **Acceptance Criteria:** `M3-2-01` (all `120` simulations per arm accounted for within `$5.00` per-arm cap and `$20.00` cumulative ceiling), `M3-2-02` (`docs/m3_held_out_evaluation.md` and `artifacts/samples/m3_*.sample.json` published with all 4 metric groups, 30-task trial grid, failure themes/known limitations, and honest verdict).
-- **Durable Evidence:** `docs/m3_held_out_evaluation.md`, `artifacts/samples/m3_held_out_*_manifest.sample.json`, `docs/core/milestone.md`.
+  - Split `tau2[knowledge]` into `eval` dependency group in `pyproject.toml` (kept in `default-groups` for dev/CI, excluded via `--no-default-groups` in Docker) and declare `fastapi` + `uvicorn` in core `[project.dependencies]`; update `uv.lock` offline.
+  - Build `src/web_app/` (`config.py`, `replay_store.py`, `security.py`, `sandbox_env.py`, `sandbox_manager.py`, `main.py`) implementing `GET /`, `GET /health`, `GET /api/replays`, `GET /api/replays/{scenario_id}`, `GET /api/sandbox/scenarios`, `POST /api/sandbox/sessions`, `POST /api/sandbox/sessions/{session_id}/messages`, and `POST /api/sandbox/sessions/{session_id}/reset`.
+  - Build `src/web_app/static/` (`index.html`, `styles.css`, `app.js`) with M3 KPI header strip, disclaimer, Public Trace Replay tab (scenario cards, side-by-side `H0` vs `H2` metrics, interactive turn-by-turn scrubber with `KB_search` / tool / guardrail recovery cards), and Passcode-Locked Live Sandbox tab with telemetry panel.
+  - Extend `tests/test_architecture_boundary.py` to enforce zero `tau2` or `eval_harness` imports in `src/web_app/` and add comprehensive offline `tests/test_web_app.py`.
+- **Non-Goals:** Zero edits to `src/agent_core/`; no React/Node build pipeline; no live OpenRouter calls in tests.
+- **Acceptance Criteria:** `M4-2-01` (`GET /` and `GET /health` + replay APIs work at $0 API cost), `M4-2-02` (sandbox enforces `503` when secrets unset, `401` via `hmac.compare_digest` on bad/missing passcode, `429` per-IP sliding-window limit, `max_turns=12`, `$0.10` session cost cap, TTL cleanup, and clean reset), `M4-2-03` (mocked LLM end-to-end sandbox turn shows real `agent_core` guardrail interception & recovery), `M4-2-04` (`test_architecture_boundary.py`, `ruff`, and `pytest -v` green).
+- **Durable Evidence:** `pyproject.toml`, `uv.lock`, `src/web_app/**`, `tests/test_architecture_boundary.py`, `tests/test_web_app.py`, `docs/core/milestone.md`.
 
-### `M3-3`: Milestone 3 Closure & Canonical Reconciliation
+### `M4-3`: Docker, Hugging Face Spaces Packaging & GitHub Actions CI
+- **Type:** `build`
+- **Status:** `pending`
+- **Route:** `["builder-executor", "tdd-loop"]`
+- **Outcome:** Production-ready slim non-root `Dockerfile` (`PORT=7860`, zero `tau2-bench` or `artifacts/`), `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml`, and `docs/deployment_hf_spaces.md` verified via local uvicorn smoke check and CI/Docker config validation.
+- **Scope:**
+  - Add `Dockerfile`, `.dockerignore`, and `docker-compose.yml` installing only core `agent_core` + `web_app` runtime dependencies as UID `1000` non-root user listening on `${PORT:-7860}`.
+  - Add `.github/workflows/ci.yml` running `uv sync`, `uv run ruff format --check src tests`, `uv run ruff check src tests`, and `uv run pytest -v` on push/PR to `main`.
+  - Write `docs/deployment_hf_spaces.md` with exact HF Space metadata (`sdk: docker`, `app_port: 7860`), secret setup (`OPENROUTER_API_KEY`, `SANDBOX_ACCESS_CODE`), and push/sync checklist.
+  - Run local FastAPI server smoke verification (`GET /health`, `GET /api/replays`) and check Docker build if Docker daemon is available.
+- **Non-Goals:** No live HF Space deployment or secret pushing without user authorization.
+- **Acceptance Criteria:** `M4-3-01` (Docker files exclude `tau2-bench`/`artifacts/`, run as UID 1000 on port 7860), `M4-3-02` (CI workflow matches admitted quality gates), `M4-3-03` (local FastAPI server verified `200 OK` on `/health` and `/api/replays`; `ruff` and `pytest -v` green).
+- **Durable Evidence:** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml`, `docs/deployment_hf_spaces.md`, `docs/core/milestone.md`.
+
+### `M4-4`: Milestone 4 Closure & Canonical Reconciliation
 - **Type:** `documentation-release`
-- **Status:** `done`
+- **Status:** `pending`
 - **Route:** `["release-manager-sync"]`
-- **Outcome:** Reconciled `README.md` (verified M3 headline table and full `M0 → M3` progression table) and `docs/core/{milestone,roadmap,architecture}.md`; purged `.sdd/active/milestone-3/`; verified `src/agent_core/` remained 100% untouched since M2.6 (`d5a87ac4123ca7dabf73c2069d636ea63145ff92`), and confirmed `ruff format --check src tests`, `ruff check src tests`, and `42/42` `pytest -v` pass.
-- **Scope:** Reconcile `README.md` (verified M3 numbers and full `M0 → M1 → M2 → M2.5 → M2.6 → M2.7 → M2.8 → M3` progression table), `docs/core/{milestone,roadmap,architecture}.md`; purge `.sdd/active/milestone-3/`; verify zero changes to `src/agent_core/` and all quality gates green.
-- **Acceptance Criteria:** `M3-3-01` (canonical docs reconciled, ephemeral state purged, `ruff` and `pytest -v` green).
-- **Durable Evidence:** `README.md`, `docs/core/{milestone,roadmap,architecture}.md`.
+- **Outcome:** Reconcile `README.md` (plain-English overview, updated Mermaid diagram, web app + Docker quickstart, updated repo structure, HF Spaces placeholder link) and `docs/core/{architecture,roadmap,milestone}.md`; verify `src/agent_core/` remains untouched since M2.6 (`d5a87ac4`); purge `.sdd/active/milestone-4/`; confirm all quality gates pass.
+- **Scope:** Update `README.md` and `docs/core/{architecture,roadmap,milestone}.md` per Documentation Clarity Standard; sweep tests/artifacts; create final documentation-release commit.
+- **Acceptance Criteria:** `M4-4-01` (canonical docs converged, ephemeral state purged, `ruff` and `pytest -v` green, `src/agent_core/` git tree SHA unchanged).
+- **Durable Evidence:** `README.md`, `docs/core/{architecture,roadmap,milestone}.md`.

@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0",
+  "project": "banking-agent-reliability-lab",
+  "evaluation_scope": {
+    "split": "held_out",
+    "total_tasks": 30,
+    "trials_per_task": 4,
+    "total_simulations": 240,
+    "agent_model": "openrouter/anthropic/claude-haiku-5.5",
+    "agent_reasoning_effort": "low",
+    "user_simulator": "openrouter/openai/gpt-4.1-mini",
+    "agent_core_git_sha": "d5a87ac4123ca7dabf73c2069d636ea63145ff92",
+    "disclaimer": "Controlled internal comparison on a stratified 30-task held_out subset of tau2-bench v1.0.1 (banking_knowledge domain, 97 total tasks). Not an official full-benchmark leaderboard score."
+  },
+  "headline_kpis": {
+    "pass_hat_1_lift_rel_pct": 40.0,
+    "pass_hat_1_h0_pct": 12.5,
+    "pass_hat_1_h2_pct": 17.5,
+    "pass_hat_1_h0_raw": "15/120",
+    "pass_hat_1_h2_raw": "21/120",
+    "pass_hat_4_h0_raw": "1/30",
+    "pass_hat_4_h2_raw": "2/30",
+    "guardrail_recoveries_raw": "126/126",
+    "guardrail_recovery_rate_pct": 100.0,
+    "guardrail_false_blocks": 0,
+    "leaked_errors_h0": "26/5",
+    "leaked_errors_h2": "0/0",
+    "cost_per_solved_h0_usd": "0.351652",
+    "cost_per_solved_h2_usd": "0.182366",
+    "cost_per_solved_reduction_pct": -48.1,
+    "billed_cost_h0_usd": "5.274780",
+    "billed_cost_h2_usd": "3.829694",
+    "p50_latency_h0_s": 79.95,
+    "p50_latency_h2_s": 111.49,
+    "held_out_eval_runs": 240,
+    "held_out_tasks": 30,
+    "trials_per_task": 4
+  },
+  "scenarios": [
+    {
+      "scenario_id": "task_015",
+      "task_id": "task_015",
+      "trial_idx": 0,
+      "file": "task_015.json",
+      "tag": "Retrieval Win",
+      "title": "Dense Retrieval Finds Platinum Referral Policy",
+      "summary": "BM25 missed the Platinum Rewards Card referral requirement in all 4 H0 trials (0/4). Dense retrieval (qwen_embeddings) hit 100% required-document recall and solved all 4 H2 trials (4/4) at lower cost.",
+      "h0_passes_of_4": 0,
+      "h2_passes_of_4": 4,
+      "h0_summary": {
+        "passed": false,
+        "action_completion_pct": 0.0,
+        "doc_recall_pct": 80.0,
+        "guard_triggers_count": 0,
+        "latency_s": 42.02,
+        "actual_billed_cost_usd": "0.011806"
+      },
+      "h2_summary": {
+        "passed": true,
+        "action_completion_pct": 0.0,
+        "doc_recall_pct": 100.0,
+        "guard_triggers_count": 0,
+        "latency_s": 60.66,
+        "actual_billed_cost_usd": "0.009215"
+      }
+    },
+    {
+      "scenario_id": "task_089",
+      "task_id": "task_089",
+      "trial_idx": 2,
+      "file": "task_089.json",
+      "tag": "Guardrail Recovery",
+      "title": "Multi-Step Timestamp & Discoverable-Tool Recovery",
+      "summary": "H0 failed all 4 trials (0/4) on a multi-step debit card workflow. H2 intercepted a fabricated log_verification timestamp and two un-unlocked discoverable tool calls, recovered all 3 cleanly in-turn, and closed 2/4 trials.",
+      "h0_passes_of_4": 0,
+      "h2_passes_of_4": 2,
+      "h0_summary": {
+        "passed": false,
+        "action_completion_pct": 61.5,
+        "doc_recall_pct": 70.0,
+        "guard_triggers_count": 0,
+        "latency_s": 81.21,
+        "actual_billed_cost_usd": "0.027885"
+      },
+      "h2_summary": {
+        "passed": true,
+        "action_completion_pct": 84.6,
+        "doc_recall_pct": 80.0,
+        "guard_triggers_count": 3,
+        "latency_s": 151.14,
+        "actual_billed_cost_usd": "0.033162"
+      }
+    },
+    {
+      "scenario_id": "task_064",
+      "task_id": "task_064",
+      "trial_idx": 2,
+      "file": "task_064.json",
+      "tag": "Loop Breaker",
+      "title": "Search-Loop Cap Ends Costly Retries",
+      "summary": "H0 spiraled into repeated KB searches and cost $0.1811 in trial 2 while still failing (0/4). H2 triggered consecutive_search_cap to force action execution, passing at $0.0263 (-85.5% trial cost).",
+      "h0_passes_of_4": 0,
+      "h2_passes_of_4": 1,
+      "h0_summary": {
+        "passed": false,
+        "action_completion_pct": 75.0,
+        "doc_recall_pct": 56.2,
+        "guard_triggers_count": 0,
+        "latency_s": 133.68,
+        "actual_billed_cost_usd": "0.181107"
+      },
+      "h2_summary": {
+        "passed": true,
+        "action_completion_pct": 100.0,
+        "doc_recall_pct": 68.8,
+        "guard_triggers_count": 4,
+        "latency_s": 141.95,
+        "actual_billed_cost_usd": "0.026256"
+      }
+    },
+    {
+      "scenario_id": "task_080",
+      "task_id": "task_080",
+      "trial_idx": 1,
+      "file": "task_080.json",
+      "tag": "Honest Trade-Off",
+      "title": "40-Turn Cap Reached on Multi-Card Check",
+      "summary": "Transparent failure case: H2 recovered 5 tool-protocol mistakes and raised action completion from 52.9% to 79.4%, but the multi-card investigation still hit max_turns=40 (0/4 in both arms).",
+      "h0_passes_of_4": 0,
+      "h2_passes_of_4": 0,
+      "h0_summary": {
+        "passed": false,
+        "action_completion_pct": 52.9,
+        "doc_recall_pct": 47.4,
+        "guard_triggers_count": 0,
+        "latency_s": 78.55,
+        "actual_billed_cost_usd": "0.028420"
+      },
+      "h2_summary": {
+        "passed": false,
+        "action_completion_pct": 79.4,
+        "doc_recall_pct": 52.6,
+        "guard_triggers_count": 5,
+        "latency_s": 233.23,
+        "actual_billed_cost_usd": "0.045510"
+      }
+    },
+    {
+      "scenario_id": "task_007",
+      "task_id": "task_007",
+      "trial_idx": 2,
+      "file": "task_007.json",
+      "tag": "Honest Trade-Off",
+      "title": "Card Recommendation Variance Without Guard Triggers",
+      "summary": "Transparent regression case: zero guardrails fired in either arm, yet retrieval ranking differences led H2 to recommend a different card option (H0 3/4 vs H2 1/4).",
+      "h0_passes_of_4": 3,
+      "h2_passes_of_4": 1,
+      "h0_summary": {
+        "passed": true,
+        "action_completion_pct": 100.0,
+        "doc_recall_pct": 50.0,
+        "guard_triggers_count": 0,
+        "latency_s": 35.34,
+        "actual_billed_cost_usd": "0.009821"
+      },
+      "h2_summary": {
+        "passed": false,
+        "action_completion_pct": 0.0,
+        "doc_recall_pct": 50.0,
+        "guard_triggers_count": 0,
+        "latency_s": 32.84,
+        "actual_billed_cost_usd": "0.005411"
+      }
+    }
+  ]
+}
